@@ -1,0 +1,3817 @@
+:root {
+  --primary: #166534;
+  /* Azul-petróleo escuro (antes #052e16, verde). É usado no fundo do admin,
+     no diálogo dos modais e atrás dos thumbs. */
+  --primary-700: #0a2036;
+  /* Acento único do site (dourado/amarelo da marca Trilha da Piaba).
+     Antes era laranja (#F97316); trocado para manter o mesmo padrão de cor
+     do hero em TODAS as páginas: verde escuro + dourado + branco. */
+  --secondary: #FFC61A;
+  --secondary-soft: #FFD75E;
+  --secondary-deep: #E0A800;
+  --text: #ffffff;
+
+  /* =====================================================
+     TEMA AZUL-PETRÓLEO
+     - --bg-deep / --bg-blue: fundo do site (azul-petróleo/marinho médio),
+       no lugar do verde que existia antes.
+     - --card-glass / --card-glass-flat: fundo dos CARDS que eram
+       transparentes. É um azul mais ESCURO e semi-transparente, para o
+       texto branco ficar legível (antes era branco translúcido e o texto
+       quase "sumia" sobre a floresta).
+     ===================================================== */
+  --bg-deep: #061726;
+  --bg-blue: #0e2a45;
+  --bg-blue-2: #0a2036;
+  --card-glass: rgba(26, 62, 98, 0.6);
+  --card-glass-flat: rgba(26, 62, 98, 0.6);
+  /* Borda única e discreta de TODOS os cards (substitui as bordas douradas e
+     brancas misturadas). Tinta escura usada nos ícones sobre o dourado. */
+  --card-border: rgba(255, 255, 255, 0.14);
+  --accent-ink: #0b2040;
+
+  /* Altura real da navbar (logo 56px de largura ≈ 58px de altura + 5px de
+     padding em cima e embaixo + 1px de margem). Usada pelo hero para saber
+     quanto sobra da tela. */
+  --navbar-h: 70px;
+
+  /* =====================================================
+     NOVA ARQUITETURA DE FUNDO (1 única floresta FIXA):
+     1) --texture-mato-only → FLORESTA APENAS. Fica no BODY.
+     2) --tint-section      → GRADIENTE VERDE ESCURO. Cada seção
+                              põe ISSO por cima da floresta do body.
+     3) --texture-hero      → Primeira seção (hero) tem fundo
+                              PRÓPRIO (floresta fundoMatoPrimeiraSecao).
+     WebP SEMPRE primeiro, PNG fallback navegadores antigos.
+     A classe .no-webp (detectada via inline JS) remove o WebP.
+     ?v=0 nas URLs: força o servidor a responder "no-cache" (revalida sempre)
+     e cria uma URL diferente da que ficou 1 ano no cache dos aparelhos —
+     assim, ao trocar a textura, os aparelhos antigos também pegam a nova.
+     ===================================================== */
+  --texture-mato-only:
+    url('/public/img/fundoMato.webp?v=0'),
+    url('/public/img/fundoMato.png?v=0');
+
+  --tint-section: linear-gradient(180deg, rgba(16, 49, 81, 0.74), rgba(8, 26, 45, 0.86));
+
+  /* A 1ª seção (hero) usa uma floresta PRÓPRIA (fundoMatoPrimeiraSecao);
+     as demais seções continuam com a fundoMato do body. */
+  --texture-hero:
+    linear-gradient(180deg, rgba(6, 26, 46, 0) 0%, rgba(0, 0, 0, 0) 45%, rgba(6, 22, 40, 0.12) 100%),
+    url('/public/img/fundoMatoPrimeiraSecao.webp?v=0'),
+    url('/public/img/fundoMatoPrimeiraSecao.png?v=0');
+}
+
+/* Fallback navegadores SEM WebP */
+.no-webp {
+  --texture-mato-only: url('/public/img/fundoMato.png?v=0');
+  --texture-hero:
+    linear-gradient(180deg, rgba(6, 26, 46, 0.84) 0%, rgba(10, 38, 64, 0) 50%, rgba(6, 22, 40, 0.95) 100%),
+    url('/public/img/fundoMatoPrimeiraSecao.png?v=0');
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+/* ======= A FLORESTA FICA AQUI — ÚNICA, FIXA, PARA TODA A PÁGINA ======= */
+body {
+  margin: 0;
+  font-family: 'Poppins', system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--text);
+
+  /* Cor sólida de fallback (aparece antes da textura carregar) */
+  background-color: var(--bg-deep);
+}
+
+/* A textura da floresta vive numa CAMADA FIXA que cobre a tela inteira.
+   Antes ela ficava direto no `background-image` do body. O problema: o body
+   tem `height: 100%` (só a altura da tela) e `background-repeat: no-repeat`,
+   então em páginas longas a imagem cobria apenas a PRIMEIRA tela. O resto da
+   página ficava com o verde de fallback, aparecendo uma faixa sem textura
+   embaixo (bem visível no celular, onde o attachment era `scroll`).
+   Como esta camada é `position: fixed`, ela cobre 100% da viewport em
+   qualquer tamanho de tela e em qualquer ponto do scroll — sem buraco. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--bg-deep);
+  background-image: var(--texture-mato-only);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Admin pages: remove a floresta para fundo verde limpo estilo dashboard */
+.admin-page {
+  background-image: none !important;
+  background-color: var(--primary-700) !important;
+  background-attachment: initial;
+}
+
+.admin-page::before {
+  display: none;
+}
+
+/* Navbar */
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 16px;
+  background: #04121fe6;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+  margin-left: .4em;
+}
+
+.logo__text {
+  width: 120px;
+  line-height: 0.95;
+  display: flex;
+  flex-direction: column;
+}
+
+.logo__icon {
+  width: 56px;
+ margin: 1px -15px 1px -15px;
+  height: auto;
+  
+  color: var(--secondary);
+}
+
+.logo__title {
+  font-weight: 700;
+  opacity: 0.95;
+  font-size: 1.28em;
+  letter-spacing: 0.2px;
+}
+
+.logo__brand {
+  font-weight: 800;
+  color: var(--secondary);
+  font-size: 1.28em;
+  letter-spacing: 0.2px;
+  margin-left: -11px;
+}
+
+.menu {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.menu-icon {
+  color: #fff;
+  width: 24px;
+  height: 24px;
+}
+
+/* Nav desktop */
+.navbar__nav {
+  display: none;
+}
+
+.nav__list {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 0 8px;
+}
+
+.nav__link {
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.nav__link.is-active {
+  background: var(--secondary);
+  color: #0b2040;
+}
+
+/* Botão de sair com fundo amarelo no menu desktop */
+.nav__link--logout {
+  background: transparent;
+  color: #ffffff;
+}
+
+.nav__link--logout:hover {
+  text-decoration: underline;
+}
+
+.nav__link--whatsapp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav__link--whatsapp svg {
+  width: 18px;
+  height: 18px;
+  display: inline-block;
+  vertical-align: middle;
+  color: currentColor;
+}
+
+/* Mobile Menu */
+.mobile-menu {
+  position: fixed;
+  top: 56px;
+  /* altura aproximada da navbar */
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #061829;
+  padding: 12px 16px;
+  transform: translateX(-100%);
+  opacity: 0;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+  z-index: 30;
+}
+
+.mobile-menu--open {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.mobile-menu__list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  display: grid;
+  gap: 12px;
+}
+
+.mobile-menu__link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #ffffff;
+  text-decoration: none;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.mobile-menu__link .icon {
+  color: currentColor;
+}
+
+.mobile-menu__link.is-active {
+  background: var(--secondary);
+  color: #0b2040;
+}
+
+/* Botão de sair com fundo amarelo no menu mobile */
+.mobile-menu__link--logout {
+  background: transparent;
+  color: #ffffff;
+}
+
+.mobile-menu__link--logout:hover {
+  text-decoration: underline;
+}
+
+/* Admin cards: visual mais caprichado */
+.admin-cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: stretch;
+}
+
+.admin-card {
+  background: var(--card-glass);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+
+.admin-card__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.admin-card__icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: #0b2040;
+}
+
+.admin-card__desc {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.95rem;
+  line-height: 1.4;
+  margin: 0 0 12px;
+}
+
+.admin-card__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mobile-menu__link.is-active .icon {
+  color: #0b2040;
+}
+
+/* Botões com ícone (para ações na tabela de inscrições) */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  cursor: pointer;
+}
+.icon-btn svg { color: currentColor; width: 18px; height: 18px; display: block; }
+.icon-btn svg path,
+.icon-btn svg circle,
+.icon-btn svg polyline,
+.icon-btn svg line {
+  stroke: currentColor !important;
+  stroke-width: 2.25;
+  fill: none;
+  opacity: 1;
+  shape-rendering: geometricPrecision;
+}
+
+/* Botão flutuante do WhatsApp na homepage */
+.floating-wa {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 99999999;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: #0b2040;
+  text-decoration: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+}
+.floating-wa:hover { filter: brightness(1.05); }
+.floating-wa svg { width: 20px; height: 20px; display: inline-block; color: currentColor; }
+.floating-wa__label { font-weight: 700; }
+@media (max-width: 480px) {
+  .floating-wa { padding: 10px 12px; gap: 8px; right: 12px; bottom: 12px; }
+  .floating-wa__label { font-weight: 600; }
+}
+.icon-btn:hover { background: var(--secondary); color: #0b2040; }
+.icon-btn[disabled] { opacity: 0.6; cursor: not-allowed; }
+
+/* Grupo de ações em tabela */
+.table-actions { display: flex; align-items: center; gap: 8px; }
+
+/* Botões textuais nas ações da tabela e barra de filtros */
+.table-actions .btn,
+.filter-bar__row .btn {
+  color: #ffffff;
+  padding: 8px 12px;
+  height: 32px;
+  border-radius: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+}
+.table-actions .btn:hover,
+.filter-bar__row .btn:hover {
+  transform: translateY(-1px);
+}
+.filter-bar__row .btn--filter {
+  background: rgba(59, 130, 246, 0.25); /* azul */
+  border-color: rgba(59, 130, 246, 0.4);
+}
+.filter-bar__row .btn--filter:hover {
+  background: rgba(59, 130, 246, 0.4);
+  color: #e6f0ff;
+}
+.filter-bar__row .btn--clear {
+  background: rgba(148, 163, 184, 0.25); /* cinza */
+  border-color: rgba(148, 163, 184, 0.4);
+}
+.filter-bar__row .btn--clear:hover {
+  background: rgba(148, 163, 184, 0.38);
+  color: #f3f4f6;
+}
+
+/* Garantir cores para ações específicas na tabela */
+.table-actions .icon-btn--confirm { background: rgba(22, 163, 74, 0.22); border-color: rgba(22, 163, 74, 0.4); }
+.table-actions .icon-btn--confirm:hover { background: rgba(22, 163, 74, 0.35); color: #bbf7d0; }
+.table-actions .icon-btn--cancel { background: rgba(220, 38, 38, 0.22); border-color: rgba(220, 38, 38, 0.4); }
+.table-actions .icon-btn--cancel:hover { background: rgba(220, 38, 38, 0.35); color: #fecaca; }
+.table-actions .icon-btn--edit { background: rgba(255, 255, 255, 0.08); }
+.table-actions .icon-btn--edit:hover { background: var(--secondary); color: #0b2040; }
+.table-actions .btn[disabled],
+.filter-bar__row .btn[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Tabela admin mais caprichada */
+.table--admin {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table--admin th,
+.table--admin td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.table--admin thead th {
+  position: sticky;
+  top: 0;
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(4px);
+  z-index: 1;
+  text-align: left;
+}
+.table--admin tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.03);
+}
+.table--admin tbody tr:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* Alinhamentos por célula */
+.cell--id { width: 60px; }
+.cell--amount { text-align: right; }
+.cell--actions { width: 120px; }
+.cell--status { width: 120px; }
+.cell--type { width: 120px; }
+
+/* Metadados do status: quem confirmou e quando */
+.status-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.85rem;
+  opacity: 0.85;
+  color: #e6e6e6;
+  white-space: normal; /* permitir quebra em telas pequenas */
+  word-break: break-word;
+}
+
+/* Badges de status e tipo */
+.status-badge,
+.type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.status-badge[data-status="paid"] {
+  background: rgba(22, 163, 74, 0.18);
+  color: #bbf7d0;
+  border-color: rgba(22, 163, 74, 0.3);
+}
+.status-badge[data-status="pending"] {
+  background: rgba(234, 179, 8, 0.18);
+  color: #fde68a;
+  border-color: rgba(234, 179, 8, 0.3);
+}
+
+.type-badge[data-type="ATLETA"] {
+  background: rgba(14, 90, 240, 0.18);
+  color: #c7d2fe;
+  border-color: rgba(14, 90, 240, 0.3);
+}
+.type-badge[data-type="ACOMPANHANTE"] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fee2b3;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+/* Variantes de ícones */
+.icon-btn--edit { background: rgba(255, 255, 255, 0.08); }
+.icon-btn--edit:hover { background: var(--secondary); color: #0b2040; }
+.icon-btn--confirm { background: rgba(22, 163, 74, 0.22); border-color: rgba(22, 163, 74, 0.4); }
+.icon-btn--confirm:hover { background: rgba(22, 163, 74, 0.35); color: #bbf7d0; }
+.icon-btn--cancel { background: rgba(220, 38, 38, 0.22); border-color: rgba(220, 38, 38, 0.4); }
+.icon-btn--cancel:hover { background: rgba(220, 38, 38, 0.35); color: #fecaca; }
+
+/* Barra de filtros bonita */
+.filter-bar {
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.filter-bar__row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.filter-bar__input {
+  flex: 1 1 160px;
+  min-width: 160px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.btn--with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn--with-icon svg { color: currentColor; }
+
+/* Placeholders com contraste adequado */
+.input::placeholder,
+.filter-bar__input::placeholder {
+  color: rgba(255, 255, 255, 0.78);
+  opacity: 1; /* garantir visibilidade em alguns navegadores */
+}
+/* WebKit fallback */
+::-webkit-input-placeholder { color: rgba(255, 255, 255, 0.78); }
+
+.input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.input:focus {
+  border-color: var(--secondary);
+  box-shadow: 0 0 0 3px rgba(255, 198, 26, 0.28);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.input:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.form__row label {
+  display: block;
+  color: #fff;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+/* Segmented control para status */
+.filter-bar__segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.filter-bar__segmented input[type="radio"] {
+  position: absolute;
+  left: -9999px;
+}
+.segmented__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+}
+/* estados selecionados */
+#status-pending:checked + .segmented__item--pending {
+  background: rgba(234, 179, 8, 0.35);
+  border-color: rgba(234, 179, 8, 0.6);
+  color: #fde68a;
+}
+#status-paid:checked + .segmented__item--paid {
+  background: rgba(22, 163, 74, 0.35);
+  border-color: rgba(22, 163, 74, 0.6);
+  color: #bbf7d0;
+}
+
+body.no-scroll {
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .mobile-menu {
+    display: none;
+  }
+}
+
+/* Hero — primeira seção com fundo PRÓPRIO (floresta escura + gradiente verde).
+   Layout centralizado, no estilo cartaz do evento: selo, título em destaque,
+   emblema da trilha, três destaques e os botões de ação. */
+.hero {
+  /* A seção ocupa EXATAMENTE o que sobra da tela (navbar + hero = 1 tela).
+     svh = altura VISÍVEL no celular, já sem a barra do navegador. Antes era
+     100vh ("tela estendida" no celular), por isso a seção passava da tela e
+     era preciso rolar. A 1ª linha é o fallback de navegadores sem svh. */
+  min-height: calc(100vh - var(--navbar-h));
+  min-height: calc(100svh - var(--navbar-h));
+  display: grid;
+  place-items: center;
+  /* O padding inferior extra = altura da silhueta de árvores + folga,
+     para o conteúdo nunca encostar nela. */
+  padding: 28px 20px calc(38px + 9%);
+  padding: clamp(14px, 2svh, 28px) 20px calc(34px + 7%);
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  /* corta a sobra transparente da silhueta, garantindo base sem gap */
+  overflow: hidden;
+  /* Cor de fallback SÓLIDA (azul-petróleo escuro) — cobre a floresta do
+     body enquanto a textura carrega. */
+  background-color: var(--bg-blue-2);
+  background-image: var(--texture-hero);
+  /* IMPORTANTE: --texture-hero tem 3 camadas: gradiente, floresta.webp, floresta.png.
+     Sempre declare 3 valores separados por vírgula; senão o navegador repete
+     a lista e duplica a imagem. */
+  background-size: cover, cover, cover;
+  background-position: center, center, center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  /* Mobile: não repetir fixed no hero — usa o body global como base */
+  background-attachment: scroll;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Escurece topo e base para dar profundidade (mesmo clima do cartaz) */
+  background:
+    radial-gradient(70% 55% at 50% 0%, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 70%),
+    radial-gradient(95% 60% at 50% 120%, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0) 70%);
+}
+
+.hero__content {
+  width: 100%;
+  max-width: 560px;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  /* Em telas baixas o respiro entre os blocos diminui sozinho (svh = altura
+     visível), ajudando tudo a caber em 1 tela. */
+  gap: clamp(8px, 1.6svh, 20px);
+}
+
+/* Silhueta de árvores (rodapesecao) na base do hero.
+   - Vai de ponta a ponta: left/right 0 ignoram o padding da seção.
+   - Sem gap embaixo: o PNG tem 190px transparentes na base (de 718px de
+     altura). Em vez de recortar o arquivo, usamos margin-bottom negativo de
+     190/2188 da LARGURA (a margem % resolve contra a largura). Como a altura
+     da imagem também escala com a largura, a sobra fica sempre exatamente
+     fora da seção — em qualquer tamanho de tela, incluindo o celular.
+   - overflow:hidden do .hero corta a parte que passa do limite. */
+.hero__trees {
+  position: absolute;
+  /* left/right negativos = imagem 50% MAIOR que a seção, "sangrando" para
+     fora dos dois lados. Com o overflow:hidden do .hero, continua de ponta
+     a ponta e centralizada. */
+  left: -25%;
+  right: -25%;
+  bottom: 0;
+  z-index: 1;
+  /* 8.685% (sobra transparente na base) × 1.50 (escala aplicada) = 13.03% */
+  margin-bottom: -13.03%;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.hero__trees img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Selo "3ª EDIÇÃO — PERI-MIRIM/MA" com linha dourada por baixo */
+.hero__eyebrow {
+  margin: 0;
+  position: relative;
+  padding: 0 0 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  font-size: clamp(0.78rem, 3.1vw, 0.98rem);
+  color: var(--secondary);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.hero__eyebrow::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(255, 198, 26, 0) 0%, var(--secondary) 20%, var(--secondary) 80%, rgba(255, 198, 26, 0) 100%);
+}
+
+/* Título do hero: agora é uma IMAGEM (imagemTexto.png) no lugar do texto
+   que antes era desenhado com a fonte Rough City. A própria imagem já traz
+   "TRILHA DA" (branco) + "PIABA 2027" (dourado), com fundo transparente. */
+.hero__title {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  text-align: center;
+}
+
+/* O título é a imagem do texto, ocupando quase toda a largura disponível
+   (acompanha qualquer tamanho de celular). width/height no HTML reservam o
+   espaço da imagem antes dela carregar, evitando o "pulo" do layout. */
+.hero__title picture {
+  /* o <picture> ocupa a largura toda, para o width:100% da imagem resolver */
+  display: block;
+  width: 100%;
+}
+
+.hero__title-img {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.5));
+}
+
+/* Emblema oficial da trilha (mesma arte do logo) */
+.hero__badge {
+  width: min(340px, 74vw);
+  margin: 2px 0;
+}
+
+.hero__badge img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 18px 32px rgba(0, 0, 0, 0.55));
+}
+
+/* Três destaques: Local / Edição / Data */
+.hero__stats {
+  list-style: none;
+  margin: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 16px 6px;
+  border-radius: 18px;
+  background: var(--card-glass);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
+
+.hero__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  position: relative;
+  text-align: center;
+}
+
+.hero__stat + .hero__stat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12%;
+  bottom: 12%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.hero__stat-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: var(--accent-ink);
+}
+
+.hero__stat-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.hero__stat-value {
+  font-size: clamp(0.82rem, 3.4vw, 1.02rem);
+  font-weight: 800;
+  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  line-height: 1.1;
+}
+
+.hero__stat-label {
+  font-size: clamp(0.66rem, 2.7vw, 0.8rem);
+  color: rgba(255, 255, 255, 0.74);
+  line-height: 1.2;
+}
+
+.highlight {
+  color: var(--secondary);
+  /* mesma cor do botão de inscrição */
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.18));
+}
+
+.hero__subtitle {
+  margin: 14px 0;
+
+  text-align: center;
+  opacity: 0.98;
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+}
+
+.hero__description {
+  margin: 0;
+  max-width: 36rem;
+  font-size: clamp(1rem, 3.9vw, 1.15rem);
+  font-weight: 600;
+  line-height: 1.6;
+  color: #f2f7e6;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+.hero__actions {
+  display: flex;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.hero--center .hero__content {
+  text-align: center;
+}
+.hero--center { text-align: center; }
+.hero--center .hero__title { text-align: center; }
+.hero--center .hero__subtitle { text-align: center; }
+.hero--center .hero__description { text-align: center; }
+@media (max-width: 767px) {
+  
+  .hero--center .hero__title {
+    white-space: nowrap;
+  }
+
+  /* ===== Hero no celular: caber em 1 tela =====
+     O título ficou grande (ocupa ~98% da largura), então os blocos abaixo
+     foram levemente encolhidos para o conjunto todo continuar dentro da
+     altura visível da tela — sem rolagem. Cada valor respeita o tamanho
+     normal no desktop, pois só vale até 767px. */
+  .hero__eyebrow {
+    padding-bottom: 8px;
+    font-size: 0.76rem;
+    letter-spacing: 2px;
+  }
+
+  .hero__description {
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+
+  /* Emblema também limitado pela ALTURA da tela (svh): em aparelho baixo
+     ele encolhe sozinho. 18svh ≈ 152px num celular de 844px de altura. */
+  .hero__badge {
+    width: min(340px, 74vw, 18svh);
+  }
+
+  .hero__stats {
+    padding: 10px 6px;
+  }
+
+  .hero__stat {
+    gap: 4px;
+  }
+
+  .hero__stat-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .hero__actions {
+    gap: 10px;
+  }
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn--primary {
+  background: var(--secondary);
+  color: #0b2040;
+  padding: 12px 18px;
+  width: 75%;
+  margin: 0 auto;
+  box-shadow: 0 10px 24px rgba(255, 198, 26, 0.4);
+}
+
+.btn_info {
+  background: var(--secondary);
+  color: #0b2040;
+  border: 2px solid #0b2040;
+  padding: 12px 18px;
+  
+  margin: 0 auto;
+
+}
+
+.btn--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px rgba(255, 198, 26, 0.48);
+}
+
+/* Espaçamento específico para o botão de baixar do card */
+#download-card {
+  margin-top: 16px;
+}
+
+.btn--secondary {
+  color: #fff;
+  width: 50%;
+  margin: 0 auto;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(2px);
+}
+
+.btn--secondary:hover {
+  transform: translateY(-1px);
+}
+
+/* Botões dos termos (estilo mais elegante) */
+.btn--termo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.btn--termo .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.btn--termo:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+}
+
+.arrow {
+  margin-left: 8px;
+}
+
+/* Novo rodapé com dados do .env */
+.site-footer {
+  background-image: var(--tint-section);
+  color: var(--gray-100);
+  padding: 32px 24px 20px;
+}
+
+.site-footer .container {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.footer__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 900px) {
+  .footer__grid {
+    grid-template-columns: 1.2fr 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.footer__logo-icon {
+  color: var(--secondary);
+}
+
+.footer__logo-text {
+  display: inline-flex;
+  flex-direction: column;
+  margin-left: 10px;
+  line-height: 1.05;
+}
+
+.footer__logo-title {
+  font-weight: 700;
+}
+
+.footer__logo-brand {
+  color: var(--secondary);
+  font-weight: 800;
+}
+
+.footer__tagline {
+  margin-top: 12px;
+  max-width: 420px;
+  color: var(--gray-200);
+}
+
+.footer__heading {
+  color: var(--secondary);
+  font-weight: 700;
+  margin: 0 0 12px 0;
+}
+
+.footer__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.footer__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.footer__icon {
+  color: var(--gray-200);
+}
+
+.footer__link {
+  color: var(--gray-100);
+  text-decoration: none;
+}
+
+.footer__link:hover {
+  text-decoration: underline;
+}
+
+.footer__item .footer__icon {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  padding: 6px;
+}
+
+.footer__item .footer__link[href^="tel:"] {
+  font-size: 0.9rem;
+  color: var(--gray-100);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.footer__item .footer__link[href^="tel:"]:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+  text-decoration: none;
+}
+
+@media (max-width: 480px) {
+  .footer__item .footer__link[href^="tel:"] {
+    font-size: 0.85rem;
+    padding: 3px 8px;
+  }
+}
+
+.social {
+  display: flex;
+  gap: 12px;
+}
+
+.social__btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.12);
+  color: var(--gray-100);
+}
+
+.social__btn:hover {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.section-divider {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  height: 0;
+  background: transparent;
+  width: 90%;
+  margin: 0 auto;
+}
+
+.footer__divider {
+  margin: 18px 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  height: 0;
+  background: transparent;
+}
+
+.footer__bottom {
+  color: var(--gray-200);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+/* Responsivo */
+@media (min-width: 390px) {
+  .hero__title {
+    font-size: clamp(1.98rem, 5.2vw, 3.4rem);
+  }
+}
+
+/* Seções abaixo do hero — só o gradiente sobre a floresta do body */
+.section {
+  padding: 32px 20px 56px;
+  background-image: var(--tint-section);
+}
+
+#pagamento.section,
+#card.section {
+  background-image: var(--tint-section);
+}
+
+.about {
+  background-image: var(--tint-section);
+}
+
+.section__header {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.section__title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.section__divider {
+  display: inline-block;
+  width: 80px;
+  height: 6px;
+  background: var(--secondary);
+  border-radius: 6px;
+  margin-top: 12px;
+}
+
+.about__card {
+  max-width: 920px;
+  margin: 0 auto 18px;
+  background: var(--card-glass-flat);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 14px 14px 18px;
+}
+
+/* Harmonizar tipografia dentro do card Sobre com o restante (texto claro) */
+.about__card .section__content p {
+  color: #fff;
+}
+
+.about__card .section__content strong {
+  color: var(--secondary);
+}
+
+/* Ajustar ícones e títulos das features para o tema claro/transparente */
+.about__card .feature__title {
+  color: #fff;
+}
+
+.about__card .feature__icon svg {
+  color: var(--accent-ink);
+}
+
+.section__content p {
+  color: #0b2040;
+  line-height: 1.7;
+  letter-spacing: 0.2px;
+  margin: 0 0 16px 0;
+  text-align: justify;
+}
+
+.section__content strong {
+  color: var(--primary-700);
+}
+
+/* Três destaques (Espírito de Equipe / Desafio Constante / Pura Adrenalina).
+   Ficam SEMPRE os três lado a lado, inclusive no celular, para não ocupar
+   altura demais. Cada um virou um cartãozinho para dar melhor acabamento. */
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.feature {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 14px 8px 12px;
+  text-align: center;
+  background: var(--card-glass);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+}
+
+/* Ícone DOURADO CHAPADO (sem gradiente nem brilho): o acento da página é a
+   mesma cor do divisor sob o título, do texto em destaque e dos botões.
+   O desenho vai na tinta escura para dar contraste. */
+.feature__icon {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: var(--secondary);
+}
+
+.feature__icon svg {
+  width: 22px;
+  height: 22px;
+  color: var(--accent-ink);
+}
+
+.feature__title {
+  color: #0b2040;
+  font-weight: 700;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+/* .feature__desc removido por não haver uso no markup */
+
+@media (min-width: 768px) {
+  .section__title {
+    font-size: 2.4rem;
+  }
+
+  .about__card {
+    padding: 24px 26px 36px;
+  }
+
+  .features {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .feature {
+    gap: 10px;
+    padding: 20px 14px 18px;
+  }
+
+  .feature__icon {
+    width: 56px;
+    height: 56px;
+  }
+
+  .feature__icon svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .feature__title {
+    font-size: 0.95rem;
+  }
+
+  .hero__content {
+    max-width: 720px;
+  }
+
+  .btn--primary {
+    width: auto;
+    min-width: 280px;
+  }
+
+  .btn--secondary {
+    width: auto;
+    min-width: 220px;
+  }
+
+  .perks-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Seção de inscrição removida */
+
+/* === Rodapé: aumentar tipografia e alinhar logo === */
+.footer__logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.footer__logo-icon {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.footer__logo-title {
+  font-size: 1.05rem;
+}
+
+.footer__logo-brand {
+  font-size: 1.25rem;
+}
+
+.footer__tagline {
+  font-size: 1rem;
+}
+
+.footer__heading {
+  font-size: 1.05rem;
+}
+
+.footer__bottom {
+  font-size: 1rem;
+}
+
+/* === CTA Inscrição === */
+.cta {
+  background-image: var(--tint-section);
+}
+
+.cta__content {
+  max-width: 960px;
+  margin: 0 auto;
+  text-align: center;
+  padding: 28px 16px 40px;
+}
+
+#grupo-whatsapp .cta__content { padding: 20px 16px 36px; }
+.whatsapp-panel {
+  position: relative;
+  padding: 24px 22px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(15, 45, 75, 0.96), rgba(20, 62, 100, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+/* brilho removido */
+.whatsapp-panel__icon-bg {
+  position: absolute;
+  right: -20px;
+  bottom: -20px;
+  width: 180px;
+  height: 180px;
+  opacity: 0.18;
+}
+.whatsapp-panel__title { margin: 0 0 8px; }
+.whatsapp-panel__text {
+  color: #fff;
+  opacity: 1;
+  font-size: 1.05rem;
+  margin: 0 0 14px;
+}
+.whatsapp-panel__meta { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+.whatsapp-panel__badge {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+#grupo-whatsapp .btn--primary { width: auto; margin: 0; box-shadow: 0 12px 26px rgba(255, 198, 26, 0.5); }
+
+.cta__title {
+  font-weight: 800;
+  font-size: clamp(2rem, 6vw, 3rem);
+  margin: 0 0 12px;
+}
+
+.cta__text {
+  max-width: 900px;
+  margin: 0 auto 18px;
+  line-height: 1.7;
+  opacity: 0.95;
+}
+
+.cta__actions {
+  display: flex;
+  justify-content: center;
+}
+
+.cta .btn--primary {
+  width: auto;
+  min-width: 280px;
+  padding: 12px 22px;
+}
+
+.btn--cta {
+  width: auto;
+}
+
+/* Preview de imagem na CTA */
+.cta__preview {
+  max-width: 900px;
+  margin: 18px auto 24px;
+  padding: 8px;
+}
+
+.cta__preview-image {
+  display: block;
+  width: 100%;
+  max-width: 500px;
+  margin: 0 auto;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.cta__preview-caption {
+  text-align: center;
+  margin-top: 10px;
+  opacity: 0.9;
+  font-size: 0.95rem;
+}
+
+/* Premiação das equipes */
+.prize-section {
+  padding-top: 30px;
+  padding-bottom: 36px;
+}
+
+.prize-panel {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.prize-panel .section__header {
+  margin-bottom: 12px;
+}
+
+.prize-panel__intro {
+  max-width: 620px;
+  margin: 0 auto 22px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 1rem;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.prize-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.prize-card {
+  display: flex;
+  min-width: 0;
+  min-height: 154px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 14px 8px;
+  text-align: center;
+  background: var(--card-glass);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+}
+
+.prize-card__icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  margin-bottom: 2px;
+  color: #fff;
+  background: linear-gradient(180deg, #FFD75E, var(--secondary));
+  border-radius: 50%;
+  box-shadow: 0 8px 18px rgba(255, 198, 26, 0.3);
+}
+
+.prize-card__icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.prize-card__place {
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.prize-card__amount {
+  color: var(--secondary);
+  font-size: clamp(1.05rem, 2.7vw, 1.5rem);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.prize-card--gold .prize-card__icon {
+  background: linear-gradient(180deg, #FBBF24, #D97706);
+}
+
+.prize-card--silver .prize-card__icon {
+  background: linear-gradient(180deg, #E2E8F0, #64748B);
+}
+
+.prize-card--bronze .prize-card__icon {
+  background: linear-gradient(180deg, #FFD75E, #C98A00);
+}
+
+@media (max-width: 700px) {
+  .prize-section {
+    padding-top: 24px;
+    padding-bottom: 30px;
+  }
+
+  .prize-panel__intro {
+    margin-bottom: 16px;
+  }
+
+  .prize-card {
+    min-height: 132px;
+    padding: 12px 4px;
+  }
+
+  .prize-card__icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .prize-card__icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .prize-card__place {
+    font-size: 0.68rem;
+  }
+}
+
+/* Embelezar seção Baixar Card (avatar) — layout COMPACTO.
+   O modelo do card é RETRATO (1080x1920): na largura antiga (400px) ele
+   ficava com ~711px de altura e deixava a seção comprida. Agora a imagem é
+   limitada pela ALTURA e, no desktop, fica ao LADO do título/formulário. */
+#baixar-card .cta__content {
+  background: var(--card-glass);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 26px 20px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.25);
+}
+
+#baixar-card .cta__title::after {
+  content: "";
+  display: block;
+  width: 120px;
+  height: 3px;
+  margin: 10px auto 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0));
+  border-radius: 2px;
+}
+
+#baixar-card .cta__preview {
+  margin: 14px auto 18px;
+  padding: 0;
+}
+
+/* width:auto + max-height (em vez de só max-width) mantém a proporção e
+   impede a imagem de ficar altíssima. */
+#baixar-card .cta__preview-image {
+  width: auto;
+  max-width: 100%;
+  max-height: 260px;
+}
+
+#baixar-card .cta__preview-caption {
+  opacity: 0.85;
+  font-size: 0.92rem;
+  margin-top: 8px;
+}
+
+#baixar-card .btn--cta {
+  margin-top: 0;
+}
+
+/* Desktop: prévia à esquerda, texto e formulário à direita. */
+@media (min-width: 768px) {
+  #baixar-card .cta__content {
+    display: grid;
+    grid-template-columns: minmax(0, 210px) minmax(0, 1fr);
+    grid-template-areas:
+      "preview title"
+      "preview actions";
+    align-items: center;
+    gap: 6px 34px;
+    text-align: left;
+    padding: 26px 32px;
+  }
+
+  #baixar-card .cta__title {
+    grid-area: title;
+    margin: 0;
+  }
+
+  #baixar-card .cta__title::after {
+    margin: 10px 0 0;
+  }
+
+  #baixar-card .cta__preview {
+    grid-area: preview;
+    margin: 0;
+  }
+
+  #baixar-card .cta__preview-image {
+    max-height: 300px;
+  }
+
+  #baixar-card .cta__actions {
+    grid-area: actions;
+    justify-content: flex-start;
+  }
+
+  #baixar-card .cpf-form {
+    width: 100%;
+  }
+}
+
+/* Celular: manter a imagem num tamanho BOM e a seção inteira numa única tela.
+   A altura da imagem é dada em svh (altura VISÍVEL da tela), então tudo
+   (título + imagem + campo de CPF) cabe sem rolagem. Os espaçamentos são
+   enxutos e o campo de CPF fica em linha para economizar altura. */
+@media (max-width: 767px) {
+  #baixar-card {
+    padding: 18px 14px 24px;
+  }
+
+  #baixar-card .cta__content {
+    padding: 18px 16px 20px;
+  }
+
+  #baixar-card .cta__title {
+    font-size: clamp(1.35rem, 5.4vw, 1.8rem);
+    margin-bottom: 6px;
+  }
+
+  #baixar-card .cta__preview {
+    margin: 10px auto 12px;
+  }
+
+  #baixar-card .cta__preview-image {
+    max-height: min(46vh, 420px);   /* fallback navegadores sem svh */
+    max-height: min(46svh, 420px);
+  }
+
+  #baixar-card .cta__preview-caption {
+    font-size: 0.85rem;
+    margin-top: 6px;
+  }
+
+  /* Campo de CPF em LINHA (input + botão lado a lado) */
+  #baixar-card .cpf-form {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  #baixar-card .cpf-form__row {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  #baixar-card .cpf-input {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 10px 12px;
+  }
+
+  #baixar-card .cpf-form .btn--cta {
+    width: auto;
+    min-width: 0;
+    padding: 10px 14px;
+    font-size: 0.92rem;
+  }
+}
+
+#baixar-card {
+  position: relative;
+  overflow: hidden;
+}
+
+#baixar-card .cta__content {
+  position: relative;
+  z-index: 1;
+}
+
+#baixar-card .cta__bg-icons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+
+#baixar-card .cta__bg-icon {
+  position: absolute;
+  opacity: 0.18;
+  color: var(--secondary);
+  width: 44px;
+  height: 44px;
+  transform-origin: center;
+  animation: bg-drift 12s ease-in-out infinite;
+}
+
+#baixar-card .cta__bg-icon--fish {
+  width: 52px;
+  height: 52px;
+  opacity: 0.22;
+}
+
+
+#baixar-card .cta__bg-icon:nth-child(1) { top: 6%; left: 8%; animation-duration: 12s; }
+#baixar-card .cta__bg-icon:nth-child(2) { top: 18%; left: 74%; animation-duration: 14s; }
+#baixar-card .cta__bg-icon:nth-child(3) { top: 42%; left: 12%; animation-duration: 11s; }
+#baixar-card .cta__bg-icon:nth-child(4) { top: 66%; left: 86%; animation-duration: 16s; }
+#baixar-card .cta__bg-icon:nth-child(5) { top: 22%; left: 48%; animation-duration: 13s; }
+#baixar-card .cta__bg-icon:nth-child(6) { top: 72%; left: 18%; animation-duration: 15s; }
+#baixar-card .cta__bg-icon:nth-child(7) { top: 34%; left: 90%; animation-duration: 12s; }
+#baixar-card .cta__bg-icon:nth-child(8) { top: 80%; left: 54%; animation-duration: 17s; }
+#baixar-card .cta__bg-icon:nth-child(9) { top: 10%; left: 92%; animation-duration: 14s; }
+#baixar-card .cta__bg-icon:nth-child(10) { top: 52%; left: 30%; animation-duration: 12s; }
+#baixar-card .cta__bg-icon:nth-child(11) { top: 26%; left: 16%; animation-duration: 13s; }
+#baixar-card .cta__bg-icon:nth-child(12) { top: 58%; left: 70%; animation-duration: 15s; }
+#baixar-card .cta__bg-icon:nth-child(13) { top: 38%; left: 40%; animation-duration: 16s; }
+#baixar-card .cta__bg-icon:nth-child(14) { top: 74%; left: 44%; animation-duration: 14s; }
+#baixar-card .cta__bg-icon:nth-child(15) { top: 14%; left: 34%; animation-duration: 12s; }
+#baixar-card .cta__bg-icon:nth-child(16) { top: 86%; left: 8%; animation-duration: 18s; }
+#baixar-card .cta__bg-icon:nth-child(17) { top: 28%; left: 84%; animation-duration: 13s; }
+#baixar-card .cta__bg-icon:nth-child(18) { top: 48%; left: 10%; animation-duration: 15s; }
+#baixar-card .cta__bg-icon:nth-child(19) { top: 60%; left: 62%; animation-duration: 12s; }
+#baixar-card .cta__bg-icon:nth-child(20) { top: 8%; left: 54%; animation-duration: 16s; }
+
+@keyframes bg-drift {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(22px, -12px) rotate(6deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+/* Formulário CPF na CTA */
+.cpf-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 10px 12px;
+  width: 100%;
+}
+.cpf-form__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.cpf-form .alert { width: 100%; text-align: center; margin: 0 0 2px; }
+.cpf-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+.cpf-input::placeholder { color: rgba(255, 255, 255, 0.78); opacity: 1; }
+.cpf-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+.cpf-form .btn--cta { min-width: 200px; }
+
+/* Responsivo: empilhar no mobile para evitar overflow */
+@media (max-width: 600px) {
+  .cpf-form { align-items: stretch; }
+  .cpf-form__row { flex-direction: column; gap: 8px; }
+  .cpf-input { width: 100%; flex: 1 1 auto; min-width: 0; }
+  .cpf-form .btn--cta { width: 100%; min-width: 0; }
+}
+
+/* Título menor e espaçamento refinado na seção Baixar Card */
+#baixar-card .cta__title {
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  letter-spacing: 0.2px;
+  margin-bottom: 8px;
+}
+
+#baixar-card .cta__text {
+  font-size: 1rem;
+  opacity: 0.92;
+  margin-bottom: 14px;
+}
+
+/* (remoção) usamos footer__divider diretamente para o separador entre seções */
+
+/* === Detalhes da Trilha === */
+.details {
+  background-image: var(--tint-section);
+}
+
+.details__grid {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  padding: 0 8px 8px;
+}
+
+.details__subtitle {
+  color: #0b2040;
+  margin: 0 0 10px;
+  font-weight: 800;
+}
+
+/* ícones de ciclistas removidos */
+
+/* === Informações do percurso (Distância / Tipo / Tempo Médio) ===
+   Ficam SEMPRE os três lado a lado (mesma lógica dos destaques do "Sobre"),
+   cada um como um cartãozinho com ícone em cima, rótulo e valor. Antes a
+   grade tinha só 2 colunas, então "Tempo Médio" ficava sozinho na segunda
+   linha ocupando metade da largura — era o que deixava o bloco desalinhado. */
+.details__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.details__stats .stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 14px 8px 12px;
+  text-align: center;
+  background: var(--card-glass);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+}
+
+/* Ícone dourado chapado, o mesmo acento dos destaques do "Sobre". */
+.details__stats .stat__icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  background: var(--secondary);
+}
+
+.details__stats .stat__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.details__stats .stat__label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.details__stats .stat__value {
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--secondary);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Desktop: cartões mais folgados, aproveitando a largura extra */
+@media (min-width: 768px) {
+  .details__stats {
+    gap: 12px;
+  }
+
+  .details__stats .stat {
+    gap: 8px;
+    padding: 18px 12px 16px;
+  }
+
+  .details__stats .stat__icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .details__stats .stat__icon svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .details__stats .stat__label {
+    font-size: 0.75rem;
+  }
+
+  .details__stats .stat__value {
+    font-size: 1.25rem;
+  }
+}
+
+/* =========================================================
+   KIT CICLISTA — painel compacto
+   Cabeçalho em uma linha + corpo em 2 colunas (medalha | itens),
+   aproveitando a largura para a seção ficar BAIXA e elegante.
+   ========================================================= */
+.details__perks {
+  max-width: 1040px;
+  margin: 20px auto 0;
+  padding: 18px 20px 16px;
+  background: var(--card-glass);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+}
+
+/* Cabeçalho: ícone + título + selo, tudo numa única linha */
+.kit-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.kit-head__icon {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--secondary);
+  color: var(--accent-ink);
+}
+
+.kit-head__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.kit-head__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kit-head__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  color: #fff;
+}
+
+.kit-head__sub {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.kit-head__badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--accent-ink);
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Corpo: medalha de um lado, itens do outro */
+.kit-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-top: 16px;
+}
+
+@media (min-width: 768px) {
+  .kit-body {
+    grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+    gap: 26px;
+    align-items: center;
+  }
+}
+
+/* Vitrine da medalha: moldura fina dourada + brilho suave, sem exagero */
+.kit-medal {
+  margin: 0;
+  padding: 16px 14px 14px;
+  border-radius: 16px;
+  text-align: center;
+  background: radial-gradient(90% 80% at 50% 38%, rgba(255, 198, 26, 0.16), rgba(255, 198, 26, 0) 72%);
+  border: 1px solid rgba(255, 198, 26, 0.22);
+}
+
+.kit-medal picture {
+  display: block;
+}
+
+.kit-medal__image {
+  display: block;
+  width: min(100%, 250px);
+  height: auto;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.5));
+}
+
+.kit-medal__caption {
+  margin: 12px 0 0;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+.details__perks-stats {
+  grid-template-columns: 1fr;
+}
+
+.details__perks-stats .stat {
+  grid-template-columns: auto 1fr auto;
+}
+
+.details__perks-stats .stat__icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+/* Lista de itens: linhas compactas, sem card por item (economiza altura) */
+.perks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+@media (min-width: 520px) {
+  .perks-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 20px;
+  }
+}
+
+/* Recolhido: mostra apenas os 2 primeiros itens do kit. */
+.perks-list.is-collapsed li:nth-child(n+3) {
+  display: none;
+}
+
+.perks-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.28;
+}
+
+.perk__icon {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--secondary);
+  color: var(--accent-ink);
+}
+
+.perk__icon svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+
+.perk__text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Ações de expandir/fechar */
+.perks-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.perks-actions .btn {
+  padding: 8px 20px;
+  font-size: 0.9rem;
+  letter-spacing: 0.2px;
+}
+
+.perks-actions .btn--primary {
+  min-width: 0;
+}
+
+/* Observação sobre acompanhantes: nota discreta, com filete dourado à esquerda */
+.perks-note {
+  margin: 14px 0 0;
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+  border-left: 2px solid rgba(255, 198, 26, 0.5);
+}
+
+.perks-note strong {
+  color: var(--secondary);
+}
+
+@media (max-width: 767px) {
+  .perks-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .perks-header {
+    padding: 0 2px 12px;
+    margin-bottom: 14px;
+  }
+
+  .perks-header__title {
+    font-size: 1.25rem;
+    gap: 8px;
+  }
+
+  .perks-header__icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+  }
+
+  .perks-header__icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .perks-header__subtitle {
+    font-size: 0.82rem;
+  }
+
+  .perks-list li {
+    padding: 12px;
+    gap: 10px;
+    min-height: unset;
+    align-items: flex-start;
+  }
+
+  .perk__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    flex: 0 0 38px;
+  }
+
+  .perk__icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .perk__text {
+    padding-top: 1px;
+    font-size: 0.88rem;
+    line-height: 1.25;
+  }
+}
+
+.perks__toggle-more {
+  min-width: 160px;
+}
+
+.perks__toggle-less {
+  min-width: 120px;
+}
+
+/* Esconde botão conforme aria-hidden para evitar flash de ambos no mobile */
+.perks-actions .perks__toggle-more[aria-hidden="true"],
+.perks-actions .perks__toggle-less[aria-hidden="true"] {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .navbar__nav {
+    display: block;
+  }
+
+  .menu {
+    display: none;
+  }
+
+  .hero__title {
+    font-size: clamp(2.2rem, 4.2vw, 3.2rem);
+  }
+
+  .hero__subtitle {
+    font-size: 1.2rem;
+  }
+
+  .hero__description {
+    font-size: 1.1rem;
+  }
+}
+
+/* Hero no desktop: a floresta é um padrão que deve COBRIR a seção (cover). */
+@media (min-width: 1024px) {
+  .hero {
+    background-size: cover, cover, cover;
+    background-position: center, center, center;
+    background-repeat: no-repeat, no-repeat, no-repeat;
+  }
+}
+
+/* Telas extra grandes (>= 1600px): mantém cover para não deixar faixas vazias */
+@media (min-width: 1600px) {
+  .hero {
+    background-size: cover, cover, cover;
+    background-position: center, center, center;
+  }
+}
+
+/* === Inscrição: Formulário com visual de card azul === */
+#inscricao.section {
+  background-image: var(--tint-section);
+}
+
+/* === Galeria pública: fundo totalmente azul na seção === */
+#galeria.section {
+  background-image: var(--tint-section);
+}
+
+.card {
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  padding: 14px 14px 18px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* Canvas do card: responsivo dentro do container */
+#card-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.card__title {
+  color: #fff;
+  margin: 0 0 12px;
+  font-weight: 800;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.form__group label {
+  color: #fff;
+  font-weight: 600;
+  margin-bottom: 6px;
+  display: inline-block;
+}
+
+.form__group input:not([type="checkbox"]),
+.form__group select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  outline: none;
+}
+
+.form__group input:not([type="checkbox"])::placeholder {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.form__group .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+}
+
+.form__group .checkbox {
+  cursor: pointer;
+}
+
+.form__group input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--secondary);
+  border: none;
+  background: transparent;
+}
+
+.form__group .checkbox span {
+  user-select: none;
+}
+
+/* Textarea com o mesmo visual dos inputs */
+.form__group textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  outline: none;
+  resize: vertical;
+}
+
+.form__group textarea::placeholder {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Alto contraste para o select e sua lista de opções */
+.form__group select {
+  background: #fff;
+  color: #0b2040;
+  border-color: rgba(255, 255, 255, 0.6);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.form__group select option {
+  background: #fff;
+  color: #0b2040;
+}
+
+.form__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ===== Campo Data de Nascimento (DD/MM/AAAA + idade ao lado) ===== */
+.birthdate-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.birthdate-row__input {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.birthdate-row__input label {
+  margin-bottom: 0 !important;
+}
+.birthdate-row__age {
+  flex: 0 0 auto;
+  min-width: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 198, 26, 0.12);
+  border: 1px solid rgba(255, 198, 26, 0.45);
+  color: #ffe7ad;
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.birthdate-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.birthdate-age.is-valid { color: #b2ffb2; border-color: rgba(178, 255, 178, 0.45); background: rgba(178, 255, 178, 0.08); }
+.birthdate-age.is-invalid { color: #ffb2b2; border-color: rgba(255, 115, 115, 0.6); background: rgba(229, 115, 115, 0.12); }
+
+@media (max-width: 480px) {
+  .birthdate-row { gap: 8px; }
+  .birthdate-row__age { width: 100%; min-height: 36px; }
+}
+
+.alert {
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.alert--error {
+  border-color: #e57373;
+  background: rgba(229, 115, 115, 0.18);
+}
+
+.alert--warning {
+  border-color: #f0c36d;
+  background: rgba(240, 195, 109, 0.18);
+}
+
+/* PIX pagamento */
+.pix { display: grid; place-items: center; gap: 6px; margin: 10px 0; }
+.pix__qr { max-width: 240px; border-radius: 12px; background: var(--primary-700); padding: 10px; box-shadow: 0 6px 16px rgba(0,0,0,0.25); border: 1px solid var(--secondary); }
+.pix__qr-wrap { padding: 8px; border-radius: 14px; background: linear-gradient(135deg, rgba(255,255,255,0.15), rgba(255,255,255,0.05)); border: 1px dashed var(--secondary); }
+.pix__qr-wrap--loading { min-height: 240px; display: grid; place-items: center; }
+.pix__caption { opacity: 1; margin-top: 6px; color: #fff; }
+.pix__codegroup { margin: 12px 0; }
+.pix__codegroup label { color: var(--secondary); font-weight: 700; }
+.pix__row { display: flex; gap: 8px; align-items: center; }
+.pix__row input[type="text"] { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.5); background: rgba(255,255,255,0.12); color: #fff; }
+.pix__row input[type="text"]::placeholder { color: rgba(255,255,255,0.85); }
+.pix__hint { display: block; opacity: 1; color: #fff; }
+
+/* Pagamento UX */
+.lead { font-size: 1.1rem; opacity: 1; margin-bottom: 6px; color: #fff; }
+.lead strong { color: #fff; }
+.payment-summary { display: flex; gap: 12px; flex-wrap: wrap; opacity: 1; margin-bottom: 10px; color: #fff; }
+.payment-summary strong { color: var(--secondary); }
+.status { display: flex; align-items: center; gap: 8px; margin-top: 12px; opacity: 1; }
+.status span { color: #fff; }
+.status__spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); border-top-color: var(--secondary); animation: spin 1s linear infinite; }
+
+/* Aumentar contraste de links dentro do cartão de pagamento */
+.card a { color: var(--secondary); text-decoration: underline; }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* Card page: garantir branco/amarelo e ícones em amarelo */
+#card.section .section__content p,
+#card.section .section__content span { color: #fff; }
+#card.section .section__content strong { color: var(--secondary); }
+#card.section .alert { color: #fff; }
+#card.section .alert .icon { color: var(--secondary); }
+
+/* Card de Identificação: reduzir imagem no desktop */
+@media (min-width: 900px) {
+  #card.section #card-canvas {
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+
+/* Modal */
+.hidden { display: none !important; }
+.modal { position: fixed; inset: 0; display: grid; place-items: center; z-index: 100; }
+.modal__backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(2px); }
+.modal__dialog { position: relative; width: min(520px, 92vw); border-radius: 12px; padding: 16px; background: var(--card-glass-flat); box-shadow: 0 6px 24px rgba(0,0,0,0.35); }
+.modal__title { margin: 0 0 8px; }
+.modal__text { margin: 0 0 12px; opacity: 0.95; }
+.modal__actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* Toasts globais */
+.toast-root {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 1000;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+  animation: toastIn 200ms ease-out;
+}
+
+.toast--error { border-color: #e57373; background: rgba(229, 115, 115, 0.18); }
+.toast--success { border-color: #81c784; background: rgba(129, 199, 132, 0.18); }
+.toast--info { border-color: #64b5f6; background: rgba(100, 181, 246, 0.18); }
+.toast__icon { opacity: 0.9; }
+.toast__message { opacity: 0.95; }
+
+@keyframes toastIn { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Escolha do tipo de inscrição (radios como cartões) */
+.choice-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.choice-group legend {
+  color: #fff;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.choice {
+  display: block;
+  cursor: pointer;
+}
+
+.choice input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.choice__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+
+.choice__label strong {
+  font-weight: 800;
+}
+
+.choice__price {
+  font-weight: 700;
+  color: var(--secondary);
+}
+
+.choice input[type="radio"]:checked+.choice__label {
+  background: #fff;
+  color: #0b2040;
+  border-color: var(--secondary);
+  box-shadow: 0 10px 24px rgba(255, 198, 26, 0.25);
+}
+
+.choice input[type="radio"]:focus+.choice__label {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+/* Lista de rádios clássicos com alto contraste */
+.radio-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.radio-group legend {
+  color: #fff;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.radio-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.radio-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.radio-item input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--secondary);
+}
+
+.radio-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+}
+
+.radio-text strong {
+  font-weight: 800;
+  color: #fff;
+}
+
+.radio-text .choice__price {
+  font-weight: 700;
+  color: var(--secondary);
+}
+
+.selected-badge {
+  display: none;
+  font-weight: 800;
+  color: var(--secondary);
+  margin-left: auto;
+}
+
+.radio-item input[type="radio"]:checked~.radio-text .selected-badge {
+  display: inline;
+}
+
+/* Opção desabilitada (ex.: limite de atletas atingido) */
+.radio-item--disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.radio-item--disabled input[type="radio"] {
+  cursor: not-allowed;
+}
+
+.choice__limit {
+  margin-left: auto;
+  font-weight: 700;
+  color: #ffd27a;
+}
+
+/* Botão de link pequeno */
+
+/* === Admin Galeria: melhorias visuais === */
+.form__hint {
+  display: block;
+  margin-top: 6px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.gallery-item {
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.gallery-item__media {
+  margin: 0 0 10px;
+}
+
+.gallery-item__thumb {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+  background: var(--primary-700);
+}
+
+.gallery-item__meta {
+  color: #fff;
+}
+
+.gallery-item__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gallery-item__desc {
+  color: rgba(255, 255, 255, 0.9);
+  margin: 8px 0;
+}
+
+.gallery-item__order {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.gallery-item__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.badge--success {
+  background: var(--secondary);
+  color: #0b2040;
+}
+
+.badge--muted {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.btn--danger {
+  background: #e57373;
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(229, 115, 115, 0.25);
+}
+
+.btn--danger:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.btn--compact {
+  padding: 8px 12px;
+  width: auto;
+  margin: 0;
+}
+
+/* Input file escondido e dropzone estilizada */
+.file-input-hidden {
+  display: none;
+}
+
+.file-drop {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 90px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 2px dashed rgba(255, 255, 255, 0.35);
+  background: var(--card-glass-flat);
+  color: #fff;
+  cursor: pointer;
+}
+
+.file-drop__text {
+  opacity: 0.95;
+  font-weight: 600;
+}
+
+.file-drop--dragover {
+  border-color: var(--secondary);
+  box-shadow: 0 10px 24px rgba(255, 198, 26, 0.25);
+}
+
+.file-preview {
+  margin-top: 10px;
+}
+
+.file-preview__thumb {
+  width: 100%;
+  max-height: 280px;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--primary-700);
+  display: block;
+}
+
+.btn--link {
+  background: transparent;
+  border: none;
+  color: var(--secondary);
+  padding: 0;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* === Modal (Popup) === */
+.modal {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 14, 26, 0.86);
+  z-index: 99999;
+}
+
+.modal.is-open {
+  display: flex;
+}
+
+.modal__dialog {
+  background: var(--primary-700);
+  color: #fff;
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+  max-width: 720px;
+  width: calc(100% - 32px);
+  padding: 16px 16px 18px;
+}
+
+.modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.modal__title {
+  font-weight: 800;
+  margin: 0;
+}
+
+.modal__close {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-weight: 800;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.modal__content p {
+  margin: 0 0 10px;
+  line-height: 1.7;
+}
+
+/* Variação de sucesso para confirmar pagamento */
+.modal--success .modal__dialog {
+  background: linear-gradient(180deg, rgba(30, 68, 104, 0.98), rgba(21, 54, 87, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  position: relative;
+  overflow: hidden;
+}
+
+.modal--success .modal__dialog:before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 12px;
+  background: radial-gradient(120px 120px at 0% 0%, rgba(255, 198, 26, 0.25), transparent 60%), radial-gradient(120px 120px at 100% 0%, rgba(255, 198, 26, 0.18), transparent 60%);
+  pointer-events: none;
+}
+
+.modal--success .modal__header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.modal--success .modal__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal--success .modal__title .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--secondary);
+}
+
+.modal--success .modal__actions {
+  justify-content: center;
+}
+
+.modal--success .modal__title { color: #fff; }
+.modal--success .modal__text { color: #fff; opacity: 1; font-size: 1.1rem; }
+.modal--success .modal__actions .btn { min-width: 180px; }
+.modal--success .btn--primary { width: auto; margin: 0; box-shadow: 0 12px 26px rgba(255, 198, 26, 0.5); }
+.modal--success .btn--secondary { width: auto; margin: 0; background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.6); }
+
+@media (max-width: 480px) {
+  .modal--success .modal__actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .modal--success .modal__actions .btn {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}
+
+/* Listas dentro de modais: melhor leitura */
+.modal__content ul {
+  list-style: disc;
+  margin: 0 0 10px 20px;
+  padding: 0;
+}
+
+.modal__content li {
+  margin-bottom: 6px;
+}
+
+/* Lista estilizada com ícones no modal */
+.modal__content .modal-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+
+.modal-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.modal-list__item:last-child {
+  border-bottom: none;
+}
+
+.modal-list__icon {
+  flex-shrink: 0;
+  line-height: 0;
+  padding-top: 2px;
+}
+
+.modal-list__icon .icon {
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  opacity: 0.95;
+  display: block;
+}
+
+.modal-list__text {
+  flex: 1;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  hyphens: auto;
+  padding-top: 1px;
+}
+
+.modal--terms .modal__dialog {
+  background: linear-gradient(180deg, rgba(30, 68, 104, 0.97), rgba(21, 54, 87, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  position: relative;
+  overflow: hidden;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal--terms .modal__dialog:before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 12px;
+  background: radial-gradient(120px 120px at 0% 0%, rgba(255, 198, 26, 0.25), transparent 60%), radial-gradient(120px 120px at 100% 0%, rgba(255, 198, 26, 0.18), transparent 60%);
+  pointer-events: none;
+}
+
+.modal--terms .modal__header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.modal--terms .modal__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.3px;
+}
+
+.modal--terms .modal__title .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--secondary);
+}
+
+.modal--terms .modal__close {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+
+.modal--terms .modal__content {
+  padding-top: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+}
+
+.modal--terms .modal__content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.modal--terms .modal__content::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+}
+
+.modal--terms .modal__content::-webkit-scrollbar-thumb {
+  background: rgba(255, 198, 26, 0.55);
+  border-radius: 3px;
+}
+
+.modal--terms .modal__content::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 198, 26, 0.8);
+}
+
+.modal--terms .modal-list__item {
+  background: rgba(44, 88, 128, 0.5);
+  border-radius: 8px;
+  padding: 10px 12px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.modal--terms .modal-list__item:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+}
+
+.modal--terms .modal-list__icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.modal-meta,
+.modal-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.modal-meta__icon .icon,
+.modal-note__icon .icon {
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  opacity: 0.95;
+}
+
+/* Garantir texto branco nas linhas de Data e Aviso dentro do modal */
+.modal-meta span,
+.modal-meta strong,
+.modal-note span,
+.modal-note strong {
+  color: #fff;
+}
+
+/* Modal de imagem: permitir visualizar imagens grandes sem precisar dar zoom do navegador */
+#modal-image-view .modal__dialog {
+  max-width: 95vw;
+  max-height: 90vh;
+  width: auto;
+}
+
+#modal-image-view .modal__content {
+  overflow: auto;
+}
+
+#modal-image-view .modal__image {
+  max-width: 100%;
+  max-height: 85vh;
+  width: auto;
+  height: auto;
+}
+
+/* Area de corte do avatar — agora CIRCULAR (o card tem a foto redonda) */
+.avatar-cropper { max-height: 65vh; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,0.08); }
+.avatar-cropper img { max-width: 100%; display: block; margin: 0 auto; }
+/* Fora do círculo = área vermelha (não aparece no card) */
+#modal-avatar-crop .cropper-modal {
+  background-color: #dc2626;
+  opacity: 0.55;
+}
+/* A janela de seleção vira um CÍRCULO perfeito */
+#modal-avatar-crop .cropper-view-box {
+  border-radius: 50%;
+  outline: 2px solid rgba(255, 255, 255, 0.95);
+  outline-color: rgba(255, 255, 255, 0.95);
+  overflow: hidden;
+}
+/* A área "pega" (arrastar) também circular, com borda branca */
+#modal-avatar-crop .cropper-face {
+  border-radius: 50%;
+  background-color: transparent;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+}
+/* Cantos de redimensionar: como o círculo é sempre quadrado (aspectRatio 1),
+   os pontos do meio das arestas bastam; os das pontas ficam escondidos. */
+#modal-avatar-crop .cropper-point {
+  background-color: var(--secondary);
+  border-radius: 50%;
+}
+#modal-avatar-crop .cropper-point.point-ne,
+#modal-avatar-crop .cropper-point.point-nw,
+#modal-avatar-crop .cropper-point.point-se,
+#modal-avatar-crop .cropper-point.point-sw {
+  display: none;
+}
+#modal-avatar-crop .cropper-line {
+  background-color: transparent;
+}
+
+/* Cabeçalho de galeria admin com título central e voltar à esquerda */
+.section__header--gallery-admin {
+  position: relative;
+}
+
+.section__header--gallery-admin .section__back {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* === Upload de Arquivo (Avatar) === */
+.file-upload {
+  border: 2px dashed rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--card-glass-flat);
+  position: relative;
+}
+
+.file-upload input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-upload__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  color: #fff;
+}
+
+.file-upload__hint {
+  font-weight: 700;
+}
+
+.file-upload__sub {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.file-upload__preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  background: var(--card-glass-flat);
+  padding: 10px;
+  border-radius: 6px;
+  flex-wrap: wrap; /* evita estourar largura quando o nome for muito longo */
+}
+
+.file-upload__preview[hidden] {
+  display: none !important;
+}
+
+.file-upload__thumb {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 2px solid var(--secondary);
+  background: #fff;
+}
+
+.file-upload__name {
+  font-size: 0.95rem;
+  flex: 1; /* ocupar espaço restante ao lado do thumb */
+  min-width: 0; /* permitir que o texto quebre em flex container */
+  word-break: break-word; /* quebrar palavras longas */
+  overflow-wrap: anywhere; /* quebrar strings sem espaços (nomes de arquivos) */
+}
+
+/* === Galeria (grid de mídias) === */
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 8px;
+}
+
+.gallery-item {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card-glass-flat);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gallery-item__media {
+  background: rgba(21, 54, 87, 0.45);
+  position: relative;
+  aspect-ratio: 1 / 1;
+}
+
+.gallery-item__thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #fff;
+  transition: transform 0.25s ease;
+}
+
+.gallery-item__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: linear-gradient(to bottom, rgba(6, 22, 40, 0.0), rgba(6, 22, 40, 0.65));
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+
+.gallery-item__media:hover .gallery-item__overlay {
+  opacity: 1;
+}
+
+.gallery-item__meta {
+  padding: 8px 10px;
+  color: #fff;
+}
+
+.gallery-item__meta strong {
+  display: block;
+  font-weight: 800;
+  color: #fff;
+}
+
+.gallery-item__desc {
+  margin: 6px 0 0;
+  color: #e5e7eb;
+  font-size: 0.9rem;
+}
+
+.gallery-item__actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  justify-content: center;
+}
+
+.gallery-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+}
+
+.gallery-item:hover .gallery-item__thumb {
+  transform: scale(1.03);
+}
+
+/* Header da galeria mais elegante */
+#galeria.section .section__header {
+  text-align: center;
+}
+
+#galeria.section .section__title {
+  font-weight: 800;
+}
+
+#galeria.section .section__divider {
+  width: 120px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Empty state da galeria */
+.empty-state {
+  max-width: 680px;
+  margin: 40px auto;
+  text-align: center;
+  background: var(--card-glass-flat);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+  border-radius: 16px;
+  padding: 18px 16px 22px;
+}
+
+.empty-state__icon .icon {
+  width: 48px;
+  height: 48px;
+  color: var(--secondary);
+}
+
+.empty-state__title {
+  margin: 10px 0 6px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.empty-state__desc {
+  color: #e5e7eb;
+  margin: 0 0 14px;
+}
+
+.empty-state__actions .btn {
+  width: auto;
+}
+
+.info-callout {
+  color: #fff;
+}
+
+.info-callout__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  margin: 0 0 6px;
+}
+
+.info-callout__desc {
+  margin: 6px 0 10px;
+  color: #fff;
+}
+.div--center{
+  display: flex;
+  justify-content: center;
+}
+.info-callout .btn--primary {
+  color: #fff;
+}
+
+.info-callout .btn--primary:hover {
+  color: #fff;
+}
+/* Perfil do Admin */
+.profile-card {
+  max-width: 720px;
+  margin: 0 auto;
+  background: var(--card-glass);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 18px 16px 20px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+.profile-card__header {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.profile-card__icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: #0b2040;
+}
+.profile-card__title {
+  display: grid;
+  gap: 2px;
+}
+.profile-card__title strong {
+  color: #fff;
+  font-size: 1.15rem;
+}
+.profile-card__subtitle {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.95rem;
+}
+.profile-card__divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.18);
+  margin: 8px 0 12px;
+}
+.profile-card__section-title {
+  color: #fff;
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+@media (max-width: 520px) {
+  .profile-card {
+    padding: 14px 12px 16px;
+  }
+  .profile-card__header {
+    grid-template-columns: 38px 1fr;
+    gap: 10px;
+  }
+  .profile-card__icon { width: 38px; height: 38px; }
+}
+/* Admin registrations header with centered title and right action button */
+.section__header--with-action { position: relative; text-align: center; }
+.section__header--with-action .section__title--center { display: block; text-align: center; }
+.section__header--with-action .section__action { position: absolute; right: 0; top: 50%; transform: translateY(-50%); white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .section__header--with-action .section__action { position: static; transform: none; display: inline-block; margin-top: 8px; }
+}
+
+/* === Termo de Responsabilidade Detalhado === */
+.terms-body {
+  display: grid;
+  gap: 14px;
+  color: #fff;
+}
+
+.terms-body__title {
+  margin: 0 0 4px;
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  color: var(--secondary);
+  text-transform: uppercase;
+  text-align: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 198, 26, 0.28);
+}
+
+.terms-article {
+  background: var(--card-glass);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 12px 14px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.terms-article:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  border-color: rgba(255, 198, 26, 0.28);
+}
+
+.terms-article__title {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--secondary);
+  letter-spacing: 0.3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.terms-article__title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--secondary);
+  box-shadow: 0 0 8px rgba(255, 198, 26, 0.55);
+}
+
+.terms-article__text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.95);
+  text-align: justify;
+  hyphens: auto;
+}
+
+@media (max-width: 520px) {
+  .terms-body__title {
+    font-size: 1.05rem;
+  }
+  .terms-article {
+    padding: 10px 12px;
+  }
+  .terms-article__text {
+    font-size: 0.88rem;
+    line-height: 1.65;
+  }
+}
+.whatsapp-panel .btn--primary { width: auto; margin: 0; color: #0b2040; }
+.whatsapp-panel--payment { margin-top: 18px; }
+
+/* =========================================================
+   MOBILE FIX (nova arquitetura 1 única floresta no body):
+   O body já usa attachment:scroll para mobile (<= 767px).
+   Ajustes finos de desempenho:
+   - Remove múltiplos downloads em redes lentas (prefers-reduced-data)
+   - Prioriza pintura imediata, sem esperar textura
+   - Hero: mantém background-color para cobrir a floresta do body
+   ========================================================= */
+@media (max-width: 767px) {
+  body {
+    /* Em mobile, garantimos cor sólida de fallback IMEDIATA para o caso
+       da rede cancelar a transferência da floresta (nunca fica "tela vazia") */
+    background-color: var(--bg-deep);
+  }
+  /* Sessões: como só usam gradiente (já leve), garantimos o tint por cima */
+  .section,
+  .site-footer,
+  .about,
+  .cta,
+  .details,
+  #pagamento.section,
+  #card.section,
+  #inscricao.section,
+  #galeria.section {
+    background-color: transparent;
+  }
+  .hero {
+    background-color: var(--bg-blue-2); /* cobre a floresta do body no topo */
+    background-attachment: scroll;
+  }
+
+  /* ===== Mobile: desliga zoom de focus no iOS/Safari/Chrome Android =====
+     Regra obrigatória: iOS aplica zoom automático se input tiver font-size
+     MENOR que 16px. Forçamos 16px MÍNIMO em todos os campos para NUNCA
+     dar aquele "pulinho de zoom" ao clicar para digitar. */
+  .input,
+  .filter-bar__input,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+  }
+  /* Evita iOS dar zoom no viewport ao focar (defesa extra) */
+  body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}
+
+/* Mobile com dados reduzidos (3G, Android 8-): pular PNG fallback
+   (fica só WebP na camada fixa — 1 única requisição de textura) */
+@media (max-width: 767px) and (prefers-reduced-data: reduce) {
+  body::before {
+    background-image: url('/public/img/fundoMato.webp?v=0');
+  }
+  .hero {
+    background-image:
+      linear-gradient(180deg, rgba(6, 26, 46, 0.84) 0%, rgba(10, 38, 64, 0.88) 50%, rgba(6, 22, 40, 0.95) 100%),
+      url('/public/img/fundoMatoPrimeiraSecao.webp?v=0');
+    background-size: cover, cover;
+    background-position: center, center;
+  }
+}
+
+/* =========================================================
+   MEDALHA (destaque do Kit Ciclista)
+   Imagem estática medalhaFrenteECosta — sem animação.
+   Um brilho dourado suave atrás + moldura fina dourada colocam a
+   medalha no centro das atenções, sem exagero.
+   ========================================================= */
+.medal {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 30px 20px 24px;
+  margin: 0 0 24px;
+  border-radius: 20px;
+  background: radial-gradient(115% 85% at 50% 42%, rgba(255, 198, 26, 0.16) 0%, rgba(255, 198, 26, 0) 62%);
+  border: 1px solid rgba(255, 198, 26, 0.26);
+  overflow: hidden;
+}
+
+.medal picture {
+  display: block;
+  width: 100%;
+}
+
+.medal__image {
+  display: block;
+  width: min(100%, 500px);
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter:
+    drop-shadow(0 16px 34px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 30px rgba(255, 198, 26, 0.16));
+}
+
+/* Legenda que "assina" a medalha, com filetes dourados dos lados */
+.medal__caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--secondary);
+  text-align: center;
+}
+
+.medal__caption::before,
+.medal__caption::after {
+  content: "";
+  flex: 0 0 auto;
+  width: clamp(20px, 8vw, 46px);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 198, 26, 0), rgba(255, 198, 26, 0.7));
+}
+
+.medal__caption::after {
+  background: linear-gradient(90deg, rgba(255, 198, 26, 0.7), rgba(255, 198, 26, 0));
+}
+
+@media (max-width: 480px) {
+  .medal {
+    padding: 22px 14px 18px;
+    gap: 12px;
+  }
+
+  .medal__caption {
+    letter-spacing: 1.4px;
+  }
+}
+
+/* =========================================================
+   ADMIN NO CELULAR
+   As tabelas do admin têm até 12 colunas e não cabem em telas
+   estreitas. Em vez de mudar o layout, mantemos a tabela igual
+   à do PC (cabeçalho + linhas) e deixamos a área rolar na
+   horizontal. Nada some nem é cortado: basta arrastar para o
+   lado para ver as últimas colunas e os botões de ação.
+   ========================================================= */
+
+@media (max-width: 767px) {
+  /* Permite arrastar a tabela para os lados sem estourar a página */
+  .admin-table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* min-width mantém as colunas legíveis; o que passar vira rolagem */
+  .table--admin {
+    min-width: 760px;
+  }
+
+  /* Leve compactação para caber mais conteúdo na tela */
+  .table--admin th,
+  .table--admin td {
+    padding: 8px 10px;
+    font-size: 0.85rem;
+  }
+
+  /* O seletor de status é largo; se não couber, quebra em 2 linhas
+     em vez de ser cortado pela borda da tela */
+  .filter-bar__segmented {
+    flex-wrap: wrap;
+  }
+}
