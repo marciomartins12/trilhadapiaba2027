@@ -33,7 +33,7 @@ async function createPixPayment({ amount, description, cpf, email }) {
     // Se houver URL pública configurada para receber webhooks
     ...(notificationUrl ? { notification_url: notificationUrl } : {}),
     payer: {
-      email: email || 'inscricao@trilhadojj.com.br',
+      email: email || 'inscricao@trilhadapiaba.online',
       identification: { type: 'CPF', number: cpf },
     },
   };

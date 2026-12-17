@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const { sequelize } = require('../models');
 const Registration = require('../models/Registration');
 const AdminUser = require('../models/AdminUser');
-const { composeCard, assignPaidOrderIfNeeded, parseBirthDate, calcAmount, cancelPayment } = require('./RegistrationController');
+const { composeCard, assignPaidOrderIfNeeded, confirmPaymentAndAssignOrder, parseBirthDate, calcAmount, cancelPayment } = require('./RegistrationController');
 
 function isAdmin(req) {
   return !!req.session?.admin && req.session.admin.role === 'ADMIN';
@@ -167,11 +167,10 @@ module.exports = {
       if (!reg) return res.status(404).send('Inscrição não encontrada');
       const confirmedAt = new Date();
       const confirmedBy = req.session.admin.name || req.session.admin.email;
-      reg.paymentStatus = 'paid';
-      reg.paymentConfirmedBy = confirmedBy;
-      reg.paymentConfirmedAt = confirmedAt;
-      await reg.save();
-      await assignPaidOrderIfNeeded(reg.id, { paymentConfirmedAt: confirmedAt, paymentConfirmedBy: confirmedBy });
+      // Marca como PAGO e atribui a placa na MESMA transação: evita o estado
+      // "pago sem placa" (e a consequente placa pulada) quando só uma das
+      // escritas era concluída.
+      await confirmPaymentAndAssignOrder(reg.id, { paymentConfirmedAt: confirmedAt, paymentConfirmedBy: confirmedBy });
       req.session.flash = { type: 'success', message: 'Pagamento confirmado.' };
       return res.redirect('/admin/inscricoes');
     } catch (e) {
@@ -352,6 +351,17 @@ module.exports = {
       reg.type = type;
       reg.amount = amount;
 
+      // Troca de tipo impacta a numeração das placas:
+      // - ATLETA → ACOMPANHANTE: libera a placa (senão o número fica preso e causa
+      //   buraco/pulo na sequência).
+      // - ACOMPANHANTE → ATLETA (pago): precisa receber uma placa (tratado abaixo,
+      //   após o save, via assignPaidOrderIfNeeded).
+      const becameCompanion = String(type) !== 'ATLETA' && String(oldType) === 'ATLETA';
+      const becameAthlete = String(type) === 'ATLETA' && String(oldType) !== 'ATLETA';
+      if (becameCompanion) {
+        reg.paidOrder = null;
+      }
+
       // Se o tipo/valor mudou e há um PIX pendente criado com o valor antigo, invalida para gerar um novo
       const amountChanged = amount != null && Number(amount) !== Number(oldAmount);
       if ((typeChanged || amountChanged) && reg.mpPaymentId && reg.paymentStatus !== 'paid') {
@@ -378,6 +388,16 @@ module.exports = {
       console.log('[Admin] Edit inscrição id=', id, 'body=', JSON.stringify({ name, realName, cpf, city, group, phone, type, amount, birthDateRaw, savedBirthDate: reg.birthDate }));
       await reg.save();
       await reg.reload();
+      // ACOMPANHANTE → ATLETA de uma inscrição já paga: garante que receba uma placa
+      // (sem duplicar nem pular a numeração).
+      if (becameAthlete && reg.paymentStatus === 'paid' && !(reg.paidOrder && Number(reg.paidOrder) > 0)) {
+        try {
+          const withOrder = await assignPaidOrderIfNeeded(reg.id);
+          if (withOrder) reg.paidOrder = withOrder.paidOrder;
+        } catch (err) {
+          console.warn('[Admin] Falha ao atribuir placa após troca de tipo:', err.message);
+        }
+      }
       console.log('[Admin] Edit inscrição id=', id, 'SALVO. Dados atuais:', JSON.stringify({ name: reg.name, realName: reg.realName, cpf: reg.cpf, city: reg.city, group: reg.group, phone: reg.phone, type: reg.type, amount: reg.amount, birthDate: reg.birthDate }));
       req.session.flash = { type: 'success', message: 'Inscrição atualizada.' };
       return res.redirect('/admin/inscricoes');
@@ -825,7 +845,14 @@ module.exports = {
   registrationsFixGap: async (req, res) => {
     try {
       if (!isAdmin(req)) return res.redirect('/admin');
-      const fromRaw = req.body?.from ?? req.query?.from ?? 22;
+      // `from` é OBRIGATÓRIO: antes havia um padrão fixo (=22) que, se a rota
+      // fosse chamada sem parâmetro, reescrevia silenciosamente a numeração de
+      // todas as placas acima de 22. Exigimos o valor explícito.
+      const fromRaw = req.body?.from ?? req.query?.from;
+      if (fromRaw === undefined || fromRaw === null || String(fromRaw).trim() === '') {
+        req.session.flash = { type: 'error', message: 'Informe a placa inicial (parâmetro "from").' };
+        return res.redirect('/admin/inscricoes');
+      }
       const from = Number(fromRaw);
       if (!Number.isFinite(from) || from < 1) {
         req.session.flash = { type: 'error', message: 'Parâmetro inválido.' };

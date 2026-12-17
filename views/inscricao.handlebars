@@ -1,30 +1,31 @@
 <section class="section" id="inscricao">
+  <div class="section__header">
+    <h2 class="section__title">Inscrição</h2>
+    <span class="section__divider" aria-hidden="true"></span>
+  </div>
+
   <div class="section__content">
     <div class="card">
-      <h2 class="card__title">Inscrição</h2>
       {{> flash}}
       <div class="alert info-callout" role="note" aria-live="polite">
-        <strong class="info-callout__title">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false" class="icon">
+        <span class="info-callout__icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
             <circle cx="12" cy="12" r="10" />
             <line x1="12" y1="16" x2="12" y2="12" />
             <line x1="12" y1="8" x2="12" y2="8" />
           </svg>
-          Informações do Evento e Inscrição
-        </strong>
-        <span class="info-callout__desc">Veja detalhes do evento e como funciona a inscrição.</span>
-        <br>
-        <div class="div--center">
-
-
-          <button type="button" class="btn  btn_info" data-modal-target="#modal-info" aria-controls="modal-info"
-            aria-expanded="false">
-            Ver informações detalhadas
-          </button>
+        </span>
+        <div class="info-callout__body">
+          <strong class="info-callout__title">Informações do Evento e Inscrição</strong>
+          <span class="info-callout__desc">Veja detalhes do evento e como funciona a inscrição.</span>
         </div>
+        <button type="button" class="btn btn_info" data-modal-target="#modal-info" aria-controls="modal-info"
+          aria-expanded="false">
+          Ver informações detalhadas
+        </button>
       </div>
       <form action="/inscricao" method="POST" enctype="multipart/form-data" class="form">
-        <div class="form__group">
+        <div class="form__group form__group--full">
           <fieldset class="radio-group">
             <legend>Tipo da inscrição</legend>
             <div class="radio-list">
@@ -67,6 +68,11 @@
             autocomplete="off" />
         </div>
         <div class="form__group">
+          <label for="phone">Telefone</label>
+          <input id="phone" name="phone" type="text" placeholder="DDD + número" inputmode="numeric"
+            autocomplete="off" />
+        </div>
+        <div class="form__group form__group--full">
           <div class="birthdate-row">
             <div class="birthdate-row__input">
               <label for="birthDate">Data de Nascimento</label>
@@ -87,15 +93,17 @@
           <label for="city">Cidade</label>
           <input id="city" name="city" type="text" placeholder="Cidade/UF" />
         </div>
-        <div class="form__group">
-          <label for="phone">Telefone</label>
-          <input id="phone" name="phone" type="text" placeholder="DDD + número" inputmode="numeric"
-            autocomplete="off" />
-        </div>
-        <div class="form__group">
+        <div class="form__group form__group--full">
           <label for="avatar">Foto</label>
           <div class="file-upload" id="file-upload">
             <div class="file-upload__drop">
+              <span class="file-upload__icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </span>
               <span class="file-upload__hint">Clique para escolher uma imagem</span>
               <span class="file-upload__sub">JPG ou PNG, tamanho moderado</span>
             </div>
@@ -107,7 +115,7 @@
             </div>
           </div>
         </div>
-        <div class="form__group">
+        <div class="form__group form__group--full">
           <label class="checkbox" for="terms">
             <input type="checkbox" id="terms" name="terms" value="1" required />
             <span>Li e aceito o termo de responsabilidade</span>
@@ -117,7 +125,7 @@
             <span>Ler termo de responsabilidade</span>
           </button>
         </div>
-        <div class="form__group">
+        <div class="form__group form__group--full">
           <label class="checkbox" for="healthConsent">
             <input type="checkbox" id="healthConsent" name="healthConsent" value="1" required />
             <span>Concordo com o Termo de Consentimento de Saúde</span>
@@ -126,8 +134,6 @@
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/></svg>
             <span>Ler termo de saúde</span>
           </button>
-
-
         </div>
         <div class="form__actions">
           <button type="submit" class="btn btn--primary">Enviar e ir para pagamento</button>

@@ -29,59 +29,200 @@ const lastMpStatusCheck = new Map();
 // O Map guarda a promessa em andamento para não gerar dois PIX para a mesma inscrição.
 const pixPrefetchInFlight = new Map();
 
-async function assignPaidOrderIfNeeded(regOrId, overrides) {
+// ---------------------------------------------------------------------------
+// PLACAS (paidOrder) e CONFIRMAÇÃO DE PAGAMENTO
+//
+// A coluna paidOrder tem índice UNIQUE, ou seja, o número é global na tabela —
+// não apenas entre atletas. Por isso a próxima placa é SEMPRE MAX(paidOrder)+1
+// sobre TODAS as linhas: se filtrarmos por type='ATLETA', uma linha de outro
+// tipo que ainda segure um número faz o MAX "esquecer" esse valor, o novo
+// registro tenta usar o mesmo número, o índice UNIQUE rejeita e o retry fica
+// preso no mesmo valor para sempre (a placa "pula" e o atleta fica pago sem
+// placa). Esse era o bug relatado no fluxo de placas.
+// ---------------------------------------------------------------------------
+
+function isPaidOrderConflict(e) {
+  return (
+    e instanceof Sequelize.UniqueConstraintError ||
+    e instanceof Sequelize.DeadlockError ||
+    (e.name === 'SequelizeDatabaseError' && /deadlock|lock wait timeout/i.test(e.message)) ||
+    e.name === 'SequelizeUniqueConstraintError'
+  );
+}
+
+function extractRegId(regOrId) {
+  const id = typeof regOrId === 'object' && regOrId !== null
+    ? (regOrId.id ?? regOrId.get?.('id'))
+    : Number(regOrId);
+  const num = Number(id);
+  return Number.isFinite(num) ? num : null;
+}
+
+// Executa um trabalho dentro de uma transação REPEATABLE_READ, repetindo em caso
+// de conflito de placa/deadlock. `work` recebe a transação e devolve o resultado.
+async function runInPaidOrderTx(work, label) {
   let lastErr = null;
   for (let attempt = 1; attempt <= MAX_PAIDORDER_RETRIES; attempt++) {
     const tx = await sequelize.transaction({ isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.REPEATABLE_READ });
     try {
-      const regId = typeof regOrId === 'object' ? (regOrId.id ?? regOrId.get?.('id')) : Number(regOrId);
-      if (!Number.isFinite(regId)) throw new Error('ID de inscrição inválido para assignPaidOrderIfNeeded');
-
-      const locked = await Registration.findByPk(regId, { transaction: tx, lock: tx.LOCK.UPDATE });
-      if (!locked) { await tx.rollback(); return null; }
-      if (locked.type !== 'ATLETA') { await tx.rollback(); return locked; }
-      if (locked.paidOrder && Number(locked.paidOrder) > 0) { await tx.rollback(); return locked; }
-
-      const [[row]] = await sequelize.query(
-        "SELECT COALESCE(MAX(paidOrder), 0) + 1 AS nextOrder FROM registrations WHERE type = 'ATLETA' FOR UPDATE",
-        { transaction: tx }
-      );
-      const nextOrder = Number(row?.nextOrder || 1);
-      locked.paidOrder = nextOrder;
-
-      if (!locked.paymentConfirmedAt) {
-        locked.paymentConfirmedAt = (overrides && overrides.paymentConfirmedAt) || new Date();
-      }
-      if (!locked.paymentConfirmedBy) {
-        locked.paymentConfirmedBy = (overrides && overrides.paymentConfirmedBy) || 'Mercado Pago';
-      }
-
-      await locked.save({ transaction: tx });
+      const result = await work(tx);
       await tx.commit();
-      return locked;
+      return result;
     } catch (e) {
       try { await tx.rollback(); } catch (_) {}
-      const isConflict =
-        e instanceof Sequelize.UniqueConstraintError ||
-        e instanceof Sequelize.DeadlockError ||
-        (e.name === 'SequelizeDatabaseError' && /deadlock|lock wait timeout/i.test(e.message)) ||
-        (e.name === 'SequelizeUniqueConstraintError');
-
-      if (isConflict && attempt < MAX_PAIDORDER_RETRIES) {
-        lastErr = e;
-        const delayMs = 50 * attempt + Math.floor(Math.random() * 80);
-        await new Promise((r) => setTimeout(r, delayMs));
+      lastErr = e;
+      if (isPaidOrderConflict(e) && attempt < MAX_PAIDORDER_RETRIES) {
+        await new Promise((r) => setTimeout(r, 50 * attempt + Math.floor(Math.random() * 80)));
         continue;
       }
-      console.warn(`Falha ao atribuir paidOrder (tentativa ${attempt}/${MAX_PAIDORDER_RETRIES}):`, e.message);
-      lastErr = e;
+      console.warn(`[${label}] falha na tentativa ${attempt}/${MAX_PAIDORDER_RETRIES}:`, e.message);
       break;
     }
   }
-  if (lastErr) console.warn('assignPaidOrderIfNeeded falhou após', MAX_PAIDORDER_RETRIES, 'tentativas:', lastErr.message);
+  if (lastErr) console.warn(`[${label}] falhou após ${MAX_PAIDORDER_RETRIES} tentativas:`, lastErr.message);
   return null;
 }
 
+// Próximo número livre de placa. MAX sobre TODAS as linhas (ver nota acima).
+async function nextPaidOrder(tx) {
+  const [[row]] = await sequelize.query(
+    'SELECT COALESCE(MAX(paidOrder), 0) + 1 AS nextOrder FROM registrations FOR UPDATE',
+    { transaction: tx }
+  );
+  return Number(row?.nextOrder || 1);
+}
+
+// Atribui a placa a um ATLETA que ainda não tem (idempotente). Não marca como pago.
+async function assignPaidOrderIfNeeded(regOrId, overrides) {
+  const regId = extractRegId(regOrId);
+  if (regId == null) {
+    console.warn('assignPaidOrderIfNeeded: ID de inscrição inválido');
+    return null;
+  }
+  return runInPaidOrderTx(async (tx) => {
+    const locked = await Registration.findByPk(regId, { transaction: tx, lock: tx.LOCK.UPDATE });
+    if (!locked) return null;
+    if (locked.type !== 'ATLETA') return locked;
+    if (locked.paidOrder && Number(locked.paidOrder) > 0) return locked;
+
+    locked.paidOrder = await nextPaidOrder(tx);
+    if (!locked.paymentConfirmedAt) {
+      locked.paymentConfirmedAt = overrides?.paymentConfirmedAt || new Date();
+    }
+    if (!locked.paymentConfirmedBy) {
+      locked.paymentConfirmedBy = overrides?.paymentConfirmedBy || 'Mercado Pago';
+    }
+    await locked.save({ transaction: tx });
+    return locked;
+  }, 'paidOrder');
+}
+
+// Marca como PAGO e atribui a placa na MESMA transação. Evita o estado
+// "pago sem placa" quando apenas uma das duas escritas acontece (era possível
+// no fluxo antigo, que salvava `paid` antes e chamava a placa em outra operação).
+async function confirmPaymentAndAssignOrder(regOrId, overrides) {
+  const regId = extractRegId(regOrId);
+  if (regId == null) return null;
+  return runInPaidOrderTx(async (tx) => {
+    const locked = await Registration.findByPk(regId, { transaction: tx, lock: tx.LOCK.UPDATE });
+    if (!locked) return null;
+
+    locked.paymentStatus = 'paid';
+    if (overrides?.paymentConfirmedAt) locked.paymentConfirmedAt = overrides.paymentConfirmedAt;
+    if (overrides?.paymentConfirmedBy) locked.paymentConfirmedBy = overrides.paymentConfirmedBy;
+
+    if (locked.type === 'ATLETA' && !(locked.paidOrder && Number(locked.paidOrder) > 0)) {
+      locked.paidOrder = await nextPaidOrder(tx);
+    }
+    if (!locked.paymentConfirmedAt) locked.paymentConfirmedAt = new Date();
+    if (!locked.paymentConfirmedBy) locked.paymentConfirmedBy = 'Mercado Pago';
+
+    await locked.save({ transaction: tx });
+    return locked;
+  }, 'confirmPayment');
+}
+
+// Rede de segurança: corrige atletas PAGOS que ficaram sem placa (ex.: falha
+// entre marcar pago e atribuir a placa). Chamado ao abrir a página de pagamento
+// e após confirmações. É idempotente e barato (índice em paymentStatus/paidOrder).
+async function reconcilePaidAthletesWithoutOrder() {
+  try {
+    const missing = await Registration.findAll({
+      where: { type: 'ATLETA', paymentStatus: 'paid', paidOrder: null },
+      attributes: ['id'],
+      order: [['paymentConfirmedAt', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+      limit: 100,
+    });
+    for (const m of missing) {
+      await assignPaidOrderIfNeeded(m.id);
+    }
+    if (missing.length) console.log(`[reconcile] ${missing.length} atleta(s) pago(s) sem placa receberam numeração.`);
+    return missing.length;
+  } catch (e) {
+    console.warn('[reconcile] falha ao reconciliar placas pendentes:', e.message);
+    return 0;
+  }
+}
+
+// Estado do PIX no Mercado Pago. Usado ANTES de cancelar um PIX: se o atleta já
+// pagou e o webhook ainda não chegou, o status no banco ainda é 'pending' — e o
+// código antigo cancelava um pagamento válido ao converter ATLETA→ACOMPANHANTE.
+// Retorna: 'approved' | 'pending' | 'inactive' | 'unknown' | 'none'.
+async function getPixState(mpPaymentId) {
+  if (!mpPaymentId) return 'none';
+  try {
+    const payment = await getPaymentById(mpPaymentId);
+    const status = String(payment?.status || '').toLowerCase();
+    if (status === 'approved') return 'approved';
+    if (['pending', 'in_process', 'authorized'].includes(status)) return 'pending';
+    return 'inactive';
+  } catch (e) {
+    console.warn('Falha ao consultar PIX no Mercado Pago:', e.message);
+    return 'unknown';
+  }
+}
+
+// Cancela/limpa o PIX da inscrição APENAS quando é seguro. Nunca descarta um
+// PIX já aprovado nem um de estado indeterminado (evita destruir um pagamento
+// válido cujo webhook ainda não chegou).
+// Retorna 'approved' | 'unknown' | 'cleared' | 'none'.
+async function resetPixIfSafe(reg) {
+  if (!reg.mpPaymentId) return 'none';
+  const state = await getPixState(reg.mpPaymentId);
+  if (state === 'approved' || state === 'unknown') return state;
+  try { await cancelPayment(reg.mpPaymentId); } catch (_) {}
+  reg.mpPaymentId = null;
+  reg.mpQrCode = null;
+  reg.mpQrCodeBase64 = null;
+  reg.mpTicketUrl = null;
+  return 'cleared';
+}
+
+// Se o limite de atletas foi atingido e a inscrição pendente é do tipo ATLETA,
+// converte para ACOMPANHANTE (recalcula o valor e descarta o PIX antigo).
+// NUNCA destrói um pagamento já aprovado: nesse caso confirma o pagamento.
+// Retorna: 'converted' | 'paid' | 'kept' | 'none'.
+async function convertPendingAthleteIfOverLimit(reg) {
+  if (reg.paymentStatus === 'paid' || reg.type !== 'ATLETA') return 'none';
+  if (!(await hasReachedAthleteLimit())) return 'none';
+
+  const pixState = await resetPixIfSafe(reg);
+  if (pixState === 'approved') {
+    await confirmPaymentAndAssignOrder(reg.id);
+    return 'paid';
+  }
+  if (pixState === 'unknown') {
+    console.warn(`[inscricao] ${reg.id}: estado do PIX indeterminado; mantendo ATLETA para não cancelar um pagamento válido.`);
+    return 'kept';
+  }
+
+  const newAmount = calcAmount('ACOMPANHANTE');
+  reg.type = 'ACOMPANHANTE';
+  reg.amount = newAmount;
+  await reg.save();
+  console.log(`[inscricao] ${reg.id} convertida de ATLETA para ACOMPANHANTE (novo valor ${newAmount})`);
+  return 'converted';
+}
 // Leitura robusta dos preços a partir do .env com nomes alternativos
 // Aceita: PRICE_ATLETA | PRECO_ATLETA | VALOR_ATLETA
 //         PRICE_ACOMPANHANTE | PRECO_ACOMPANHANTE | VALOR_ACOMPANHANTE
@@ -267,14 +408,15 @@ async function submit(req, res) {
       if (typeChanged) {
         const newAmount = calcAmount(existing.type);
         if (existing.amount == null || Number(existing.amount) !== Number(newAmount)) {
-          existing.amount = newAmount;
-          dirty = true;
-          if (existing.mpPaymentId) {
-            try { await cancelPayment(existing.mpPaymentId); } catch (_) {}
-            existing.mpPaymentId = null;
-            existing.mpQrCode = null;
-            existing.mpQrCodeBase64 = null;
-            existing.mpTicketUrl = null;
+          // Não invalida um PIX que possa já ter sido pago (webhook atrasado):
+          // resetPixIfSafe só limpa/cancela quando o estado no Mercado Pago permite.
+          const pixState = existing.mpPaymentId ? await resetPixIfSafe(existing) : 'none';
+          if (pixState === 'approved' || pixState === 'unknown') {
+            // Pagamento preservado: reverte o tipo para não invalidar o PIX existente.
+            existing.type = oldType;
+          } else {
+            existing.amount = newAmount;
+            dirty = true;
           }
         }
       }
@@ -285,18 +427,14 @@ async function submit(req, res) {
         let notice = dirty ? 'Seus dados foram atualizados. Prossiga com o pagamento abaixo.' : 'Você já iniciou uma inscrição com este CPF. Prossiga com o pagamento abaixo.';
         // Limite de atletas atingido: converte a inscrição pendente para ACOMPANHANTE,
         // com o valor recalculado e o PIX antigo invalidado (mesma regra da página de pagamento).
-        if (existing.type === 'ATLETA' && await hasReachedAthleteLimit()) {
-          const newAmount = calcAmount('ACOMPANHANTE');
-          existing.type = 'ACOMPANHANTE';
-          existing.amount = newAmount;
-          if (existing.mpPaymentId) {
-            try { await cancelPayment(existing.mpPaymentId); } catch (_) {}
-            existing.mpPaymentId = null;
-            existing.mpQrCode = null;
-            existing.mpQrCodeBase64 = null;
-            existing.mpTicketUrl = null;
-          }
-          await existing.save();
+        // Se o limite foi atingido, converte ATLETA→ACOMPANHANTE sem destruir um
+        // PIX já aprovado (webhook atrasado): nesse caso confirma o pagamento.
+        const conv = await convertPendingAthleteIfOverLimit(existing);
+        if (conv === 'paid') {
+          req.session.flash = { type: 'info', message: 'O limite de ciclistas foi atingido, mas seu pagamento já havia sido aprovado. Veja seu cartão abaixo.' };
+          return res.redirect(`/inscricao/card/${existing.id}`);
+        }
+        if (conv === 'converted') {
           notice = 'O limite de ciclistas (atletas) foi atingido. Sua inscrição foi alterada para ACOMPANHANTE e o valor atualizado. Prossiga com o pagamento abaixo.';
         }
         req.session.flash = { type: 'info', message: notice };
@@ -390,14 +528,15 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
       if (typeChanged) {
         const newAmount = calcAmount(existing.type);
         if (existing.amount == null || Number(existing.amount) !== Number(newAmount)) {
-          existing.amount = newAmount;
-          dirty = true;
-          if (existing.mpPaymentId) {
-            try { await cancelPayment(existing.mpPaymentId); } catch (_) {}
-            existing.mpPaymentId = null;
-            existing.mpQrCode = null;
-            existing.mpQrCodeBase64 = null;
-            existing.mpTicketUrl = null;
+          // Não invalida um PIX que possa já ter sido pago (webhook atrasado):
+          // resetPixIfSafe só limpa/cancela quando o estado no Mercado Pago permite.
+          const pixState = existing.mpPaymentId ? await resetPixIfSafe(existing) : 'none';
+          if (pixState === 'approved' || pixState === 'unknown') {
+            // Pagamento preservado: reverte o tipo para não invalidar o PIX existente.
+            existing.type = oldType;
+          } else {
+            existing.amount = newAmount;
+            dirty = true;
           }
         }
       }
@@ -415,18 +554,14 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
         let notice = dirty ? 'Dados atualizados (inclusive foto). Prossiga com o pagamento.' : 'Você já iniciou uma inscrição com este CPF. Prossiga com o pagamento abaixo.';
         // Limite de atletas atingido: converte a inscrição pendente para ACOMPANHANTE,
         // com o valor recalculado e o PIX antigo invalidado (mesma regra da página de pagamento).
-        if (existing.type === 'ATLETA' && await hasReachedAthleteLimit()) {
-          const newAmount = calcAmount('ACOMPANHANTE');
-          existing.type = 'ACOMPANHANTE';
-          existing.amount = newAmount;
-          if (existing.mpPaymentId) {
-            try { await cancelPayment(existing.mpPaymentId); } catch (_) {}
-            existing.mpPaymentId = null;
-            existing.mpQrCode = null;
-            existing.mpQrCodeBase64 = null;
-            existing.mpTicketUrl = null;
-          }
-          await existing.save();
+        // Se o limite foi atingido, converte ATLETA→ACOMPANHANTE sem destruir um
+        // PIX já aprovado (webhook atrasado): nesse caso confirma o pagamento.
+        const conv = await convertPendingAthleteIfOverLimit(existing);
+        if (conv === 'paid') {
+          req.session.flash = { type: 'info', message: 'O limite de ciclistas foi atingido, mas seu pagamento já havia sido aprovado. Veja seu cartão abaixo.' };
+          return res.redirect(`/inscricao/card/${existing.id}`);
+        }
+        if (conv === 'converted') {
           notice = 'O limite de ciclistas (atletas) foi atingido. Sua inscrição foi alterada para ACOMPANHANTE e o valor atualizado. Prossiga com o pagamento abaixo.';
         }
         req.session.flash = { type: 'info', message: notice };
@@ -524,6 +659,11 @@ async function ensurePixForRegistration(reg) {
     reg.mpQrCode = ntx.qr_code || null;
     reg.mpQrCodeBase64 = ntx.qr_code_base64 || null;
     reg.mpTicketUrl = ntx.ticket_url || null;
+  } else if (status === 'approved') {
+    // PIX aprovado no MP mas ainda 'pending' no banco (webhook atrasado):
+    // confirma aqui para o pagamento não ficar pendente para sempre.
+    await confirmPaymentAndAssignOrder(reg.id);
+    return (await Registration.findByPk(reg.id, { attributes: REG_LIGHT_ATTRS })) || reg;
   } else {
     reg.mpQrCode = tx.qr_code || reg.mpQrCode || null;
     reg.mpQrCodeBase64 = tx.qr_code_base64 || reg.mpQrCodeBase64 || null;
@@ -541,6 +681,16 @@ async function ensurePixForRegistration(reg) {
 async function reconcilePixAmount(reg, amountUsed) {
   const fresh = await Registration.findByPk(reg.id, { attributes: ['id', 'amount'] });
   if (!fresh || Number(fresh.amount) === Number(amountUsed)) return reg;
+  // Nunca descartar um PIX já pago (webhook pode não ter chegado ainda).
+  const state = await getPixState(reg.mpPaymentId);
+  if (state === 'approved') {
+    await confirmPaymentAndAssignOrder(reg.id);
+    return reg;
+  }
+  if (state === 'unknown') {
+    console.warn(`[pix] valor divergente, mas estado do PIX indeterminado na inscrição ${reg.id}; não descartando.`);
+    return reg;
+  }
   if (reg.mpPaymentId) { try { await cancelPayment(reg.mpPaymentId); } catch (_) {} }
   reg.mpPaymentId = null;
   reg.mpQrCode = null;
@@ -610,25 +760,34 @@ async function paymentPage(req, res) {
     // Limite de atletas atingido: inscrições pendentes do tipo ATLETA (que ainda
     // não pagaram) são convertidas automaticamente para ACOMPANHANTE, com o valor
     // recalculado e o PIX antigo invalidado. Avisamos o usuário na própria página.
+    //
+    // IMPORTANTE: NÃO podemos converter/cancelar se o atleta JÁ pagou. O status no
+    // banco pode ainda ser 'pending' enquanto o webhook não chegou, então antes de
+    // mexer verificamos o PIX no Mercado Pago:
+    //   - aprovado       => confirma o pagamento (não converte);
+    //   - indeterminado  => não converte (evita cancelar um PIX possivelmente pago);
+    //   - pendente/inativo => converte normalmente.
     let typeChangedNotice = null;
     if (reg.paymentStatus !== 'paid' && reg.type === 'ATLETA' && await hasReachedAthleteLimit()) {
-      try {
-        const newAmount = calcAmount('ACOMPANHANTE');
-        reg.type = 'ACOMPANHANTE';
-        reg.amount = newAmount;
-        if (reg.mpPaymentId) {
-          try { await cancelPayment(reg.mpPaymentId); } catch (_) {}
-          reg.mpPaymentId = null;
-          reg.mpQrCode = null;
-          reg.mpQrCodeBase64 = null;
-          reg.mpTicketUrl = null;
+      const pixState = await resetPixIfSafe(reg);
+      if (pixState === 'approved') {
+        await confirmPaymentAndAssignOrder(reg.id);
+        return res.redirect(`/inscricao/card/${reg.id}`);
+      }
+      if (pixState === 'unknown') {
+        console.warn(`[pagamento] inscrição ${reg.id}: estado do PIX indeterminado; mantendo ATLETA para não cancelar um pagamento válido.`);
+      } else {
+        try {
+          const newAmount = calcAmount('ACOMPANHANTE');
+          reg.type = 'ACOMPANHANTE';
+          reg.amount = newAmount;
+          await reg.save();
+          typeChangedNotice = 'O limite de ciclistas (atletas) foi atingido. Sua inscrição, que ainda não foi paga, foi alterada de Ciclista para Acompanhante e o valor foi atualizado.';
+          console.log(`[pagamento] inscrição ${reg.id} convertida de ATLETA para ACOMPANHANTE (novo valor ${newAmount})`);
+        } catch (e) {
+          console.warn('Falha ao converter inscrição ATLETA pendente:', e.message);
+          return res.render('inscricao_encerrada', { layout: 'main', activeNav: 'inscricao', limitAtletas: true });
         }
-        await reg.save();
-        typeChangedNotice = 'O limite de ciclistas (atletas) foi atingido. Sua inscrição, que ainda não foi paga, foi alterada de Ciclista para Acompanhante e o valor foi atualizado.';
-        console.log(`[pagamento] inscrição ${reg.id} convertida de ATLETA para ACOMPANHANTE (novo valor ${newAmount})`);
-      } catch (e) {
-        console.warn('Falha ao converter inscrição ATLETA pendente:', e.message);
-        return res.render('inscricao_encerrada', { layout: 'main', activeNav: 'inscricao', limitAtletas: true });
       }
     }
     if (reg.paymentStatus === 'paid') return res.redirect(`/inscricao/card/${reg.id}`);
@@ -642,12 +801,10 @@ async function paymentPage(req, res) {
         const amountMismatch = reg.amount == null || Number(reg.amount) !== Number(expectedAmount);
         if (amountMismatch) {
           reg.amount = expectedAmount;
-          if (reg.mpPaymentId) {
-            try { await cancelPayment(reg.mpPaymentId); } catch (_) {}
-            reg.mpPaymentId = null;
-            reg.mpQrCode = null;
-            reg.mpQrCodeBase64 = null;
-            reg.mpTicketUrl = null;
+          const pixState = await resetPixIfSafe(reg);
+          if (pixState === 'approved') {
+            await confirmPaymentAndAssignOrder(reg.id);
+            return res.redirect(`/inscricao/card/${reg.id}`);
           }
           await reg.save();
         }
@@ -664,6 +821,9 @@ async function paymentPage(req, res) {
     if (hasPix) {
       setImmediate(() => { refreshPixInBackground(reg.id); });
     }
+    // Rede de segurança: se algum atleta ficou pago sem placa (ex.: falha entre
+    // marcar pago e atribuir a placa), corrige em background.
+    setImmediate(() => { reconcilePaidAthletesWithoutOrder(); });
 
     const viewReg = reg?.get ? reg.get({ plain: true }) : reg;
     const displayAmount = viewReg?.amount != null ? Number(viewReg.amount).toFixed(2).replace('.', ',') : '';
@@ -740,9 +900,22 @@ async function webhook(req, res) {
         }
       }
       if (reg) {
-        reg.paymentStatus = 'paid';
-        await reg.save();
-        await assignPaidOrderIfNeeded(reg);
+        // Conferir o valor realmente pago contra o valor da inscrição
+        // (tolerância de 1 centavo). Divergência = não confirmar automaticamente,
+        // para não liberar placa a partir de um pagamento de valor errado.
+        const paidAmount = Number(payment?.transaction_amount);
+        const expected = Number(reg.amount);
+        const mismatch = Number.isFinite(paidAmount) && Number.isFinite(expected) && Math.abs(paidAmount - expected) > 0.01;
+        if (mismatch) {
+          console.error(`[webhook] valor divergente na inscrição ${reg.id}: pago ${paidAmount} vs esperado ${expected}. NÃO confirmando automaticamente; verifique manualmente.`);
+        } else {
+          if (reg.mpPaymentId !== mpId) {
+            reg.mpPaymentId = mpId;
+            await reg.save();
+          }
+          // Confirma o pagamento E atribui a placa na mesma transação.
+          await confirmPaymentAndAssignOrder(reg.id);
+        }
       }
     }
     res.sendStatus(200);
@@ -759,19 +932,23 @@ async function paymentStatus(req, res) {
     const reg = await Registration.findByPk(id, { attributes: REG_STATUS_ATTRS });
     if (!reg) return res.status(404).json({ error: 'Inscrição não encontrada' });
 
+    // O front pede ?refresh=1 quando quer revalidar imediatamente (ex.: o usuário
+    // acabou de pagar). Nesse caso ignoramos o throttle e consultamos o MP já.
+    const forceRefresh = String(req.query?.refresh || '') === '1';
+
     // Fallback: se ainda estiver pendente e houver mpPaymentId, consultar status no
     // Mercado Pago — porém com throttle, para não bater na API a cada 5s.
     if (reg.paymentStatus !== 'paid' && reg.mpPaymentId) {
       const now = Date.now();
       const last = lastMpStatusCheck.get(reg.id) || 0;
-      if (now - last >= MP_STATUS_MIN_INTERVAL_MS) {
+      if (forceRefresh || now - last >= MP_STATUS_MIN_INTERVAL_MS) {
         lastMpStatusCheck.set(reg.id, now);
         try {
           const payment = await getPaymentById(reg.mpPaymentId);
           if (payment?.status === 'approved') {
+            // Confirma e atribui a placa atomicamente.
+            await confirmPaymentAndAssignOrder(reg.id);
             reg.paymentStatus = 'paid';
-            await reg.save();
-            await assignPaidOrderIfNeeded(reg);
           }
         } catch (e) {
           // silencioso; manter pending
@@ -1054,4 +1231,4 @@ async function lookupByCpf(req, res) {
   }
 }
 
-module.exports = { formPage, submit, submitWithUpload, paymentPage, ensurePix, webhook, paymentStatus, avatarPage, uploadAvatar, cardPage, avatarData, cardData, cardDownload, cardDownloadCanvas, lookupByCpf, composeCard, assignPaidOrderIfNeeded, parseBirthDate, calcAmount };
+module.exports = { formPage, submit, submitWithUpload, paymentPage, ensurePix, webhook, paymentStatus, avatarPage, uploadAvatar, cardPage, avatarData, cardData, cardDownload, cardDownloadCanvas, lookupByCpf, composeCard, assignPaidOrderIfNeeded, confirmPaymentAndAssignOrder, reconcilePaidAthletesWithoutOrder, parseBirthDate, calcAmount };
