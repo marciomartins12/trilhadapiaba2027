@@ -16,7 +16,19 @@ function getClient() {
   return new MercadoPagoConfig({ accessToken });
 }
 
-async function createPixPayment({ amount, description, cpf, email }) {
+// Divide o nome completo em nome/sobrenome: o Mercado Pago guarda esses campos
+// no pagador e os exibe no registro/comprovante do pagamento recebido.
+// O MP rejeita números/símbolos no nome (o Pix deixaria de ser criado), então
+// removemos o que não for letra/espaço/apóstrofo/hífen antes de enviar.
+function splitName(full) {
+  const clean = String(full || '').replace(/[^\p{L}\s'’-]/gu, ' ').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (!parts.length) return {};
+  if (parts.length === 1) return { firstName: parts[0] };
+  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+}
+
+async function createPixPayment({ amount, description, cpf, email, name, externalReference }) {
   const client = getClient();
   if (!client) throw new Error('Mercado Pago não configurado');
   const payment = new Payment(client);
@@ -26,14 +38,21 @@ async function createPixPayment({ amount, description, cpf, email }) {
   } else {
     try { console.log(`[MP] Usando notification_url=${notificationUrl}`); } catch (_) {}
   }
+  const { firstName, lastName } = splitName(name);
   const body = {
     transaction_amount: Number(amount),
     description: description || 'Inscrição Trilha da Piaba',
     payment_method_id: 'pix',
+    // Referência interna (ID da inscrição): aparece no painel/comprovante do MP,
+    // facilitando identificar quem pagou.
+    ...(externalReference ? { external_reference: String(externalReference) } : {}),
     // Se houver URL pública configurada para receber webhooks
     ...(notificationUrl ? { notification_url: notificationUrl } : {}),
     payer: {
       email: email || 'inscricao@trilhadapiaba.online',
+      // Nome do pagador exibido no comprovante do recebedor.
+      ...(firstName ? { first_name: firstName } : {}),
+      ...(lastName ? { last_name: lastName } : {}),
       identification: { type: 'CPF', number: cpf },
     },
   };
