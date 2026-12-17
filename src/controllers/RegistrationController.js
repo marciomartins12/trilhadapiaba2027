@@ -5,6 +5,7 @@ const sharp = require('sharp');
 const { Sequelize } = require('sequelize');
 const { sequelize } = require('../models');
 const Registration = require('../models/Registration');
+const CardRender = require('../../public/js/card-render');
 const { createPixPayment, getPaymentById, cancelPayment } = require('../services/mercadoPago');
 
 const MAX_PAIDORDER_RETRIES = 5;
@@ -1063,11 +1064,13 @@ async function composeCard(reg) {
   const width = meta.width || 1080;
   const height = meta.height || 1920;
 
-  // Geometria medida do molde (proporções da largura/altura). A foto entra no
-  // círculo central; nome/grupo/cidade vão nas caixas brancas inferiores.
-  const cx = width * 0.5;
-  const cy = height * 0.4177083;
-  const r = width * 0.4092593;
+  // Geometria compartilhada com as prévias em canvas (public/js/card-render.js).
+  const { circle, photoMargin, font } = CardRender.LAYOUT;
+  const cx = width * circle.cx;
+  const cy = height * circle.cy;
+  const radius = width * circle.r;
+  const margin = photoMargin;
+  const box = Math.round(radius * 2 + margin * 2);
 
   let avatarBuf = null;
   try {
@@ -1079,68 +1082,47 @@ async function composeCard(reg) {
     }
   } catch (_) {}
 
-  const overlays = [];
+  // 1) Foto quadrada em "cover" (centralizada) mascarada em CÍRCULO, para não
+  //    ultrapassar o anel nem o "EU VOU!" do molde. Sem foto, um tom neutro evita
+  //    que o círculo fique vazado.
+  let photoLayer;
   if (avatarBuf) {
-    // Foto quadrada (cobre o círculo) recortada em "cover" e posicionada no
-    // círculo; o molde vazado desenhado por cima revela só a parte redonda.
-    const photoSize = Math.round(r * 2 + 8);
     const photo = await sharp(avatarBuf)
       .rotate()
-      .resize({ width: photoSize, height: photoSize, fit: 'cover', position: 'center' })
+      .resize({ width: box, height: box, fit: 'cover', position: 'center' })
       .png()
       .toBuffer();
-    overlays.push({ input: photo, left: Math.round(cx - r - 4), top: Math.round(cy - r - 4) });
+    const circleMask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${box}" height="${box}"><circle cx="${box / 2}" cy="${box / 2}" r="${radius + margin}" fill="#fff"/></svg>`);
+    photoLayer = await sharp(photo).composite([{ input: circleMask, blend: 'dest-in' }]).png().toBuffer();
   } else {
-    // Sem foto: preenche o círculo com um tom neutro para não ficar vazado.
-    const neutralSize = Math.round(r * 2 + 8);
-    const neutral = await sharp({
-      create: { width: neutralSize, height: neutralSize, channels: 4, background: { r: 233, g: 238, b: 245, alpha: 1 } }
+    photoLayer = await sharp({
+      create: { width: box, height: box, channels: 4, background: { r: 233, g: 238, b: 245, alpha: 1 } }
     }).png().toBuffer();
-    overlays.push({ input: neutral, left: Math.round(cx - r - 4), top: Math.round(cy - r - 4) });
   }
-  // Molde vazado POR CIMA (revela a foto pelo círculo e preserva o brasão).
-  overlays.push({ input: hollowPath, left: 0, top: 0 });
+
+  // 2) Molde vazado POR CIMA: revela a foto no círculo e mantém opacos o brasão
+  //    e o "EU VOU!".
+  const overlays = [
+    { input: photoLayer, left: Math.round(cx - radius - margin), top: Math.round(cy - radius - margin) },
+    { input: hollowPath, left: 0, top: 0 },
+  ];
 
   const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  let nameText = String(reg.name || '').trim();
-  const parts = nameText.split(/\s+/).filter(Boolean);
-  const particles = new Set(['de', 'do', 'da', 'dos', 'das', 'e']);
-  const chosenParts = (parts.length >= 3 && particles.has(String(parts[1] || '').toLowerCase()))
-    ? parts.slice(0, 3)
-    : parts.slice(0, 2);
-  nameText = chosenParts.join(' ').toUpperCase();
-  const groupText = String(reg.group || '').toUpperCase();
-  const cityText = String(reg.city || '').toUpperCase();
 
-  // Nome/grupo/cidade nas caixas brancas do molde: os três com o MESMO tamanho,
-  // alinhados logo após cada rótulo, sem passar da área branca. Início comum do
-  // texto (depois do rótulo mais longo) e limite direito de cada caixa.
-  const textLeft = width * 0.2685;
-  const rightPad = width * 0.0166667;
-  const rows = [
-    { cy: height * 0.8201667, right: width * 0.5166667, text: nameText },
-    { cy: height * 0.8719896, right: width * 0.5018519, text: groupText },
-    { cy: height * 0.9230313, right: width * 0.4888889, text: cityText },
-  ];
-  // Um único tamanho para os três: reduz até todos caberem nas suas caixas.
-  // (Sem métrica de fonte no sharp, usa-se aproximação por largura média.)
-  const avgChar = 0.46;
-  const baseSize = Math.round(width * 0.044);
-  const minSize = Math.round(width * 0.02);
-  const fitsAll = (s) => rows.every((row) => !row.text || row.text.length * s * avgChar <= (row.right - rightPad - textLeft));
-  let size = baseSize;
-  while (size > minSize && !fitsAll(size)) size -= 1;
+  // 3) Nome/grupo/cidade nas caixas brancas do molde: o rótulo (NOME:/GRUPO:/
+  //    CIDADE:) fica na linha de cima e o valor na linha de BAIXO, alinhado à
+  //    esquerda com o início do rótulo.
+  const rows = CardRender.textRows(width, height, reg);
+  const size = CardRender.fitFontSize(rows, width, CardRender.approxMeasure);
   const texts = rows.filter((row) => row.text).map((row) =>
-    `<text x="${textLeft.toFixed(1)}" y="${(row.cy + size * 0.35).toFixed(1)}" font-size="${size}" font-family="Bebas Neue Cyrillic, Bebas Neue, Poppins, Arial, Helvetica, sans-serif" font-weight="700" fill="#01234d">${esc(row.text)}</text>`
+    `<text x="${row.left.toFixed(1)}" y="${row.baseline.toFixed(1)}" font-size="${size}" font-family="${font.family}" font-weight="${font.weight}" fill="${font.color}">${esc(row.text)}</text>`
   ).join('');
   const textSvg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${texts}</svg>`);
-  overlays.push({ input: textSvg, top: 0, left: 0 });
+  overlays.push({ input: textSvg, left: 0, top: 0 });
 
-  const base = await sharp({
+  return sharp({
     create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } }
-  }).png().toBuffer();
-  const out = await sharp(base).composite(overlays).png().toBuffer();
-  return out;
+  }).composite(overlays).png().toBuffer();
 }
 async function cardDownload(req, res) {
   try {

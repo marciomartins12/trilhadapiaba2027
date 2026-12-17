@@ -37,7 +37,8 @@
            data-type="{{reg.type}}"
            data-group="{{reg.group}}"
            data-city="{{reg.city}}"
-           data-avatar-path="{{reg.avatarPath}}"></div>
+           data-avatar-path="{{reg.avatarPath}}"
+           data-molde="{{asset '/public/img/moldeCard-hollow.png'}}"></div>
       <canvas id="card-canvas" width="0" height="0" aria-label="Prévia do seu card personalizado"></canvas>
       <div class="form__actions">
         <button class="btn btn--primary" id="download-card">Baixar Card Personalizado</button>
@@ -69,5 +70,6 @@
     </div>
   </div>
   
+  <script src="{{asset '/public/js/card-render.js'}}"></script>
   <script src="{{asset '/public/js/inscricao_card.js'}}"></script>
 </section>

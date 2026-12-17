@@ -118,71 +118,107 @@ async function syncWebp() {
   return { gerados, total: files.length };
 }
 
-// Gera (quando faltando/desatualizado) a versão "vazada" do molde do card.
-// O interior do círculo (onde entra a foto) fica transparente para que a foto
-// apareça através dele, mas preservando o brasão que invade o topo do círculo.
-// O servidor e o canvas do navegador desenham a foto e depois esse molde por
-// cima, revelando a foto recortada em círculo.
-async function ensureMoldeHollow() {
+// Gera a versão "vazada" do molde do card: o interior do círculo (onde entra a
+// foto) fica transparente, preservando o anel, o brasão e o "EU VOU!" — que
+// passam por cima do círculo no molde e por isso continuam opacos.
+//
+// Como o interior do círculo do molde é uma FOTO de trilha (não uma cor plana),
+// o recorte é feito por DUAS inundações de fundo:
+//   1. Do centro do círculo para fora, parando nos pixels de ARTE (anel azul,
+//      navy, branco do brasão/texto e amarelo do selo) => marca a área da foto.
+//   2. Da borda da imagem para dentro, parando na arte => marca o "fora".
+// O furo é tudo que NÃO é alcançável pela borda. Assim, manchas claras/escuras
+// da própria foto (céu, sombras, folhagem) que ficaram ilhadas dentro do
+// círculo continuam pertencendo ao furo — sem sobras opacas grudadas no anel.
+//
+// Detalhe importante: NÃO tratamos pixels escuros como arte. As sombras da foto
+// são escuras; se virassem "arte", formariam manchas opacas no meio do círculo.
+// A barreira real (anel branco/azul/navy + brasão) é suficiente para conter as
+// inundações.
+async function ensureMoldeHollow(force = false) {
   const src = path.join(imgDir, 'moldeCard.png');
   const out = path.join(imgDir, 'moldeCard-hollow.png');
   if (!fs.existsSync(src)) return null;
-  if (fs.existsSync(out) && fs.statSync(src).mtimeMs <= fs.statSync(out).mtimeMs) return out;
+
+  // Reaproveita um vazado já válido (centro do círculo transparente) para não
+  // perder o furo quando o mtime do PNG ficar mais novo (como ocorre no deploy).
+  if (!force && fs.existsSync(out)) {
+    try {
+      const sm = await sharp(src).metadata();
+      const SW = sm.width || 1080, SH = sm.height || 1920;
+      const { data: px } = await sharp(out).ensureAlpha()
+        .extract({ left: Math.round(SW * 0.5) - 1, top: Math.round(SH * 0.4177083) - 1, width: 3, height: 3 })
+        .raw().toBuffer({ resolveWithObject: true });
+      if (px[3] === 0) return out;
+    } catch (_) { return out; }
+  }
 
   const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, ch = info.channels;
-  // Geometria medida do molde (proporções da largura/altura).
-  const CX = W * 0.5, CY = H * 0.4177083, R = W * 0.4092593;
-  const N = [1, 35, 77], S = [65, 124, 139]; // navy (silhueta) -> slate (disco)
-  const V = [S[0] - N[0], S[1] - N[1], S[2] - N[2]];
-  const VV = V[0] * V[0] + V[1] * V[1] + V[2] * V[2];
-  const distSeg = (r, g, b) => {
-    let t = ((r - N[0]) * V[0] + (g - N[1]) * V[1] + (b - N[2]) * V[2]) / VV;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(r - (N[0] + V[0] * t), g - (N[1] + V[1] * t), b - (N[2] + V[2] * t));
-  };
-  // Tolerância pequena de propósito: o disco (slate) e a silhueta (navy) são cores
-  // chapadas (d≈0), enquanto a borda interna escura do anel (≈ 0,22,53) fica a ~27
-  // do navy. Com TOL alta essa borda é removida de forma irregular, deixando uma
-  // linha serrilhada. Com TOL baixa ela é preservada inteira e o recorte fica limpo.
-  const TOL = 12;
-  const inside = (x, y) => { const dx = x - CX, dy = y - CY; return dx * dx + dy * dy <= R * R; };
+  const n = W * H;
 
-  // Máscara do "fundo do furo" (disco slate + silhueta navy) dentro do círculo.
-  const back = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!inside(x, y)) continue;
-    const i = (y * W + x) * ch;
-    if (distSeg(data[i], data[i + 1], data[i + 2]) < TOL) back[y * W + x] = 1;
+  // 1) Barreira = só a ARTE do molde (anel azul/navy, branco e amarelo do selo).
+  const barrier = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * ch, R = data[p], G = data[p + 1], B = data[p + 2];
+    const mn = R < G ? (R < B ? R : B) : (G < B ? G : B);
+    if ((B > R + 30 && B > 120)                 // azul vivo do anel/texto
+      || (B > R + 8 && B < 135 && R < 95)       // navy escuro do anel
+      || (mn > 165)                             // branco do brasão/texto
+      || (R > 190 && G - B > 70 && B < 100)) {  // amarelo do selo
+      barrier[i] = 1;
+    }
   }
-  // Flood-fill a partir da borda interna do círculo: só o fundo REALMENTE ligado à
-  // borda vira transparente. Assim o brasão (que invade o topo) é preservado com
-  // contorno suave e seus "buracos" internos não deixam a foto vazar por dentro.
-  const reach = new Uint8Array(W * H);
-  const stack = new Int32Array(W * H);
+
+  const stack = new Int32Array(n);
+
+  // 2) Inunda a partir do centro do círculo: marca a área da foto.
+  const inside = new Uint8Array(n);
   let sp = 0;
-  const band = 4;
-  const outer = R - band;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const p = y * W + x;
-    if (!back[p] || reach[p]) continue;
-    const dx = x - CX, dy = y - CY;
-    if (dx * dx + dy * dy >= outer * outer) { reach[p] = 1; stack[sp++] = p; }
-  }
-  // Segurança: se a faixa não achou semente (borda coberta pela moldura), trata todo
-  // o fundo como transparente (comportamento simples, sem preencher buracos).
-  if (sp === 0) { for (let p = 0; p < W * H; p++) if (back[p]) reach[p] = 1; }
+  const seed = Math.round(H * 0.4177083) * W + Math.round(W * 0.5);
+  if (!barrier[seed]) { inside[seed] = 1; stack[sp++] = seed; }
   while (sp > 0) {
     const p = stack[--sp];
-    const y = (p / W) | 0, x = p - y * W;
-    if (x > 0 && back[p - 1] && !reach[p - 1]) { reach[p - 1] = 1; stack[sp++] = p - 1; }
-    if (x < W - 1 && back[p + 1] && !reach[p + 1]) { reach[p + 1] = 1; stack[sp++] = p + 1; }
-    if (y > 0 && back[p - W] && !reach[p - W]) { reach[p - W] = 1; stack[sp++] = p - W; }
-    if (y < H - 1 && back[p + W] && !reach[p + W]) { reach[p + W] = 1; stack[sp++] = p + W; }
+    const x = p % W, y = (p - x) / W;
+    if (x > 0 && !barrier[p - 1] && !inside[p - 1]) { inside[p - 1] = 1; stack[sp++] = p - 1; }
+    if (x < W - 1 && !barrier[p + 1] && !inside[p + 1]) { inside[p + 1] = 1; stack[sp++] = p + 1; }
+    if (y > 0 && !barrier[p - W] && !inside[p - W]) { inside[p - W] = 1; stack[sp++] = p - W; }
+    if (y < H - 1 && !barrier[p + W] && !inside[p + W]) { inside[p + W] = 1; stack[sp++] = p + W; }
   }
-  for (let p = 0; p < W * H; p++) if (reach[p]) data[p * ch + 3] = 0;
 
-  await sharp(data, { raw: { width: W, height: H, channels: ch } }).png().toFile(out);
+  // 3) Inunda a partir da borda da imagem: marca o que está fora do círculo.
+  const outside = new Uint8Array(n);
+  let sp2 = 0;
+  const pushOut = (p) => { if (!inside[p] && !outside[p]) { outside[p] = 1; stack[sp2++] = p; } };
+  for (let x = 0; x < W; x++) { pushOut(x); pushOut((H - 1) * W + x); }
+  for (let y = 0; y < H; y++) { pushOut(y * W); pushOut(y * W + W - 1); }
+  while (sp2 > 0) {
+    const p = stack[--sp2];
+    const x = p % W, y = (p - x) / W;
+    if (x > 0) pushOut(p - 1);
+    if (x < W - 1) pushOut(p + 1);
+    if (y > 0) pushOut(p - W);
+    if (y < H - 1) pushOut(p + W);
+  }
+
+  // 4) Furo = tudo que não é alcançável pela borda (foto + ilhas internas).
+  const alpha = Buffer.alloc(n, 255);
+  for (let i = 0; i < n; i++) if (!outside[i]) alpha[i] = 0;
+
+  // 5) Suaviza a emenda (3 canais: o blur do sharp promove 1 canal para 3).
+  const a3 = Buffer.alloc(n * 3);
+  for (let i = 0; i < n; i++) { const v = alpha[i]; a3[i * 3] = v; a3[i * 3 + 1] = v; a3[i * 3 + 2] = v; }
+  const blur = await sharp(a3, { raw: { width: W, height: H, channels: 3 } }).blur(0.8).raw().toBuffer();
+  const outBuf = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) {
+    const p = i * ch;
+    outBuf[i * 4] = data[p];
+    outBuf[i * 4 + 1] = data[p + 1];
+    outBuf[i * 4 + 2] = data[p + 2];
+    outBuf[i * 4 + 3] = blur[i * 3];
+  }
+
+  await sharp(outBuf, { raw: { width: W, height: H, channels: 4 } }).png().toFile(out);
   console.log(`[molde] moldeCard-hollow.png gerado (${W}x${H})`);
   return out;
 }

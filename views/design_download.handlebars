@@ -54,6 +54,7 @@
 </section>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+<script src="{{asset '/public/js/card-render.js'}}"></script>
 <script>
   (function(){
     const btn = document.getElementById('zipBrowserBtn');
@@ -118,7 +119,7 @@
           return;
         }
         if (progressEl) progressEl.textContent = 'Carregando molde...';
-        const bg = await loadImage('{{asset "/public/img/moldeCard.png"}}');
+        const bg = await loadImage('{{asset "/public/img/moldeCard-hollow.png"}}');
         let done = 0;
         if (progressEl) progressEl.textContent = `Gerando 0 de ${items.length}...`;
         if (progressTotal) progressTotal.textContent = String(items.length);
@@ -127,99 +128,18 @@
         if (progressBar) progressBar.style.width = '0%';
         const ua = navigator.userAgent || navigator.vendor || window.opera || '';
         const zip = new JSZip();
+        await CardRender.ensureFonts(bg.width);
         for (const it of items) {
           try {
             const canvas = document.createElement('canvas');
             canvas.width = bg.width;
             canvas.height = bg.height;
             const ctx = canvas.getContext('2d');
-            // Foto RETANGULAR desenhada ATRÁS do molde. O molde cobre as bordas
-            // e tem o miolo transparente (o "furo"), por onde a foto aparece.
-            // A foto preenche integralmente o furo (cover), com leve corte das laterais.
-            const W = canvas.width;
-            const H = canvas.height;
-            const photoLeft = 0;
-            const photoW = W;
-            const photoH = Math.max(1, Math.round(H * 0.64));
-            const photoTop = Math.max(0, Math.min(H - photoH, Math.round(H * 0.5672 - photoH / 2)));
-            try {
-              const avatarImg = await loadImage(`/inscricao/avatar-data/${it.id}`);
-              ctx.save();
-              ctx.beginPath();
-              ctx.rect(photoLeft, photoTop, photoW, photoH);
-              ctx.clip();
-              const scale = Math.max(photoW / avatarImg.width, photoH / avatarImg.height);
-              const drawW = avatarImg.width * scale;
-              const drawH = avatarImg.height * scale;
-              ctx.drawImage(avatarImg, photoLeft + photoW / 2 - drawW / 2, photoTop + photoH / 2 - drawH / 2, drawW, drawH);
-              ctx.restore();
-            } catch (_) {}
-            // Molde POR CIMA da foto
-            ctx.drawImage(bg, 0, 0, W, H);
-            const centerX = Math.round(canvas.width / 2);
-            const baseNameSize = Math.round(canvas.width * 0.108);
-            const baseGroupSize = Math.round(canvas.width * 0.064);
-            const baseCitySize = Math.round(canvas.width * 0.047);
-            const nameY = Math.round(canvas.height * 0.205);
-            const groupY = Math.round(canvas.height * 0.258);
-            const cityY = Math.round(canvas.height * 0.295);
-            await Promise.all([
-              document.fonts.load(`normal ${baseNameSize}px \"Bebas Neue\"`),
-              document.fonts.load(`normal ${baseGroupSize}px \"Bebas Neue\"`),
-              document.fonts.load(`normal ${baseCitySize}px \"Bebas Neue\"`)
-            ]);
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'alphabetic';
-            ctx.lineJoin = 'round';
-            let nameText = String(it.name || '').trim();
-            const parts = nameText.split(/\s+/).filter(Boolean);
-            const particles = new Set(['de', 'do', 'da', 'dos', 'das', 'e']);
-            const chosenParts = (parts.length >= 3 && particles.has(String(parts[1] || '').toLowerCase()))
-              ? parts.slice(0, 3)
-              : parts.slice(0, 2);
-            nameText = chosenParts.join(' ').toUpperCase();
-            const groupText = String(it.group || '').toUpperCase();
-            const cityText = String(it.city || '').toUpperCase();
-            const applyFont = (sz) => {
-              ctx.font = `normal ${sz}px \"Bebas Neue Cyrillic\",\"Bebas Neue\", Arial, sans-serif`;
-            };
-            const fitText = (text, baseSize, minSize, maxWidth) => {
-              if (!text) return baseSize;
-              let size = baseSize;
-              while (size > minSize) {
-                applyFont(size);
-                if (ctx.measureText(text).width <= maxWidth) break;
-                size -= 1;
-              }
-              return size;
-            };
-            if (nameText) {
-              const nameSize = fitText(nameText, baseNameSize, Math.round(canvas.width * 0.062), canvas.width * 0.90);
-              applyFont(nameSize);
-              ctx.lineWidth = Math.max(3, Math.round(nameSize * 0.11));
-              ctx.strokeStyle = '#ffffff';
-              ctx.fillStyle = '#0a0a0a';
-              ctx.strokeText(nameText, centerX, nameY);
-              ctx.fillText(nameText, centerX, nameY);
-            }
-            if (groupText) {
-              const groupSize = fitText(groupText, baseGroupSize, Math.round(canvas.width * 0.04), canvas.width * 0.74);
-              applyFont(groupSize);
-              ctx.lineWidth = Math.max(2, Math.round(groupSize * 0.08));
-              ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-              ctx.fillStyle = '#ffffff';
-              ctx.strokeText(groupText, centerX, groupY);
-              ctx.fillText(groupText, centerX, groupY);
-            }
-            if (cityText) {
-              const citySize = fitText(cityText, baseCitySize, Math.round(canvas.width * 0.032), canvas.width * 0.62);
-              applyFont(citySize);
-              ctx.lineWidth = Math.max(1, Math.round(citySize * 0.08));
-              ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-              ctx.fillStyle = '#ffffff';
-              ctx.strokeText(cityText, centerX, cityY);
-              ctx.fillText(cityText, centerX, cityY);
-            }
+            let photo = null;
+            try { photo = await loadImage(`/inscricao/avatar-data/${it.id}`); } catch (_) {}
+            // Mesma composição do card individual: foto centralizada no círculo e
+            // molde por cima (brasão e "EU VOU!" sempre visíveis).
+            CardRender.drawCard(ctx, { molde: bg, photo, name: it.name, group: it.group, city: it.city });
             const placa = Number(it.paidOrder);
             const placaStr = Number.isFinite(placa) ? String(Math.min(placa, 999)).padStart(3, '0') : '---';
             const nameSlug = String(it.name || '').trim().split(/\s+/).slice(0,2).join('_').toUpperCase().replace(/[^A-Z0-9_]/g, '');
