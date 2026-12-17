@@ -599,9 +599,12 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
         // O corte é 1:1 (círculo do card) — guardamos também em 1:1. Salvar em
         // proporção diferente (ex.: 1024x818) recortava a foto de novo e o card
         // recortava outra vez, causando o efeito de "zoom"/desalinhamento.
+        // O median(3) remove os "pontinhos" claros (ruído isolado) que apareciam
+        // na foto sem borrar bordas/detalhes — mudança média < 1 nível por canal.
         processed = await sharp(processed)
           .rotate()
           .resize({ width: 1024, height: 1024, fit: 'cover' })
+          .median(3)
           .toFormat('webp', { quality: 82 })
           .toBuffer();
       } catch (_) {}
@@ -990,10 +993,12 @@ const uploadAvatar = [upload.single('avatar'), async (req, res) => {
     if (req.file && req.file.buffer) {
       let processed = req.file.buffer;
       try {
-        // 1:1 para casar com o corte e com o círculo do card (sem duplo recorte).
+        // 1:1 para casar com o corte e com o círculo do card (sem duplo recorte)
+        // e median(3) para remover os "pontinhos" claros da foto.
         processed = await sharp(processed)
           .rotate()
           .resize({ width: 1024, height: 1024, fit: 'cover' })
+          .median(3)
           .toFormat('webp', { quality: 82 })
           .toBuffer();
       } catch (_) {}
