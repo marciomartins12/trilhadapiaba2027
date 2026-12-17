@@ -56,13 +56,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // saem vários POSTs. Trava o botão no primeiro envio. Se a navegação não
   // acontecer (ex.: falha de rede), libera de novo após alguns segundos para
   // não deixar o usuário preso.
-  const form = document.querySelector('form.form');
-  if (form) {
+  // Escopo restrito ao formulário de inscrição (este script é carregado no site
+  // inteiro, e outras páginas também têm formulários .form).
+  const regForm = document.querySelector('form.form[action="/inscricao"]');
+  if (regForm) {
     let submitting = false;
-    form.addEventListener('submit', (e) => {
+    regForm.addEventListener('submit', (e) => {
       if (submitting) { e.preventDefault(); return; }
       submitting = true;
-      const btn = form.querySelector('button[type="submit"]');
+      const btn = regForm.querySelector('button[type="submit"]');
       if (btn) {
         btn.disabled = true;
         btn.setAttribute('aria-busy', 'true');
