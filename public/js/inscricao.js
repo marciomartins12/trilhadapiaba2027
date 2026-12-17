@@ -18,10 +18,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function closeModal(modal) {
+    if (!modal) return;
     modal.classList.remove('is-open');
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
     modal.removeAttribute('aria-modal');
+    // Avisa quem precisa reagir ao fechamento (ex.: destruir o Cropper e
+    // descartar o estado da foto no card de corte).
+    modal.dispatchEvent(new CustomEvent('modal:closed'));
   }
 
   openButtons.forEach(btn => {
@@ -32,8 +36,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   modals.forEach(modal => {
-    const closeBtn = modal.querySelector('[data-modal-close]');
-    if (closeBtn) closeBtn.addEventListener('click', () => closeModal(modal));
+    // Liga TODOS os botões [data-modal-close] do modal. Antes só o primeiro era
+    // ligado, então o "Cancelar" do card de corte não fechava nada.
+    modal.querySelectorAll('[data-modal-close]').forEach(btn => {
+      btn.addEventListener('click', () => closeModal(modal));
+    });
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(modal);
     });
@@ -138,10 +145,23 @@ document.addEventListener('DOMContentLoaded', () => {
             autoCropArea: 1,
             background: false,
             responsive: true,
+            // Arrastar dentro do círculo move a foto (mais intuitivo no toque do
+            // que redesenhar a caixa). Redimensiona pelas alças das arestas.
+            dragMode: 'move',
+            movable: true,
+            zoomable: true,
+            zoomOnTouch: true,
+            zoomOnWheel: true,
+            wheelZoomRatio: 0.1,
+            cropBoxMovable: true,
+            cropBoxResizable: true,
+            checkOrientation: true,
             toggleDragModeOnDblclick: false,
             guides: false,
             center: false,
             highlight: false,
+            minContainerWidth: 180,
+            minContainerHeight: 170,
             // Reposiciona o overlay vermelho sempre que a área de corte mudar.
             ready: () => requestAnimationFrame(positionCropHidden),
             crop: () => requestAnimationFrame(positionCropHidden),
@@ -175,7 +195,9 @@ document.addEventListener('DOMContentLoaded', () => {
           fileNameEl.textContent = croppedFile.name;
           preview.hidden = false;
 
-          // Fechar modal e destruir cropper
+          // Fechar o card de corte SEM limpar a seleção (o arquivo cortado já
+          // está no input). Não usar closeModal aqui, pois o cleanup zeraria
+          // avatarInput.value e apagaria o corte recém-aplicado.
           const modal = document.querySelector(cropModalSelector);
           if (modal) {
             modal.classList.remove('is-open');
@@ -189,15 +211,17 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Integra limpeza ao fechamento do modal de crop (botão fechar e clique fora)
+    // Ao fechar o card de corte (botão "x", "Cancelar", clique fora ou Esc),
+    // descarta o Cropper e o estado da foto. Usa o evento emitido por closeModal.
     const avatarCropModal = document.getElementById('modal-avatar-crop');
     if (avatarCropModal) {
-      const closeBtn = avatarCropModal.querySelector('[data-modal-close]');
-      if (closeBtn) closeBtn.addEventListener('click', cleanupAvatarCrop);
-      avatarCropModal.addEventListener('click', (e) => {
-        if (e.target === avatarCropModal) cleanupAvatarCrop();
-      });
+      avatarCropModal.addEventListener('modal:closed', cleanupAvatarCrop);
     }
+
+    // Reajusta o overlay vermelho quando a tela gira ou muda de tamanho.
+    const repositionOnResize = () => { if (cropper) requestAnimationFrame(positionCropHidden); };
+    window.addEventListener('resize', repositionOnResize);
+    window.addEventListener('orientationchange', repositionOnResize);
   }
 
   // Pagamento: copiar PIX e confirmar

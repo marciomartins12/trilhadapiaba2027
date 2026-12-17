@@ -2990,10 +2990,16 @@ body.no-scroll {
   position: fixed;
   inset: 0;
   display: none;
-  align-items: center;
+  /* Não centraliza "por cima": com diálogos mais altos que a tela isso cortava
+     a parte superior. Alinha ao topo e usa margin:auto no diálogo (abaixo). */
+  align-items: flex-start;
   justify-content: center;
   background: rgba(3, 14, 26, 0.86);
   z-index: 99999;
+  /* Permite rolar quando o conteúdo é maior que a tela (celular deitado etc.) */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal.is-open {
@@ -3008,6 +3014,9 @@ body.no-scroll {
   max-width: 720px;
   width: calc(100% - 32px);
   padding: 16px 16px 18px;
+  /* Centraliza quando couber na tela; se não couber, encosta no topo e a parte
+     superior continua acessível por rolagem. */
+  margin: auto;
 }
 
 .modal__header {
@@ -3277,8 +3286,83 @@ body.no-scroll {
 }
 
 /* Area de corte do avatar — agora CIRCULAR (o card tem a foto redonda) */
-.avatar-cropper { position: relative; max-height: 65vh; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,0.08); }
+
+/* O card de edição precisa CABER na tela do celular: limita a altura ao
+   viewport dinâmico (dvh) e organiza o conteúdo em coluna, deixando o cortador
+   com altura flexível. Sem isso o topo do card ficava oculto no mobile. */
+#modal-avatar-crop .modal__dialog {
+  width: min(560px, 100%);
+  max-width: 100%;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  margin: 8px auto;
+  padding: 12px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  /* Se ainda faltar espaço (tela muito baixa), rola DENTRO do card — o topo
+     nunca sai da área visível. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+#modal-avatar-crop .modal__header {
+  flex: 0 0 auto;
+}
+
+/* Área de toque maior para fechar (a "x" e o botão Cancelar) */
+#modal-avatar-crop .modal__close {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+#modal-avatar-crop .modal__content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0; /* permite o cortador encolher em vez de estourar a tela */
+}
+
+#modal-avatar-crop .modal__content > p {
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+#modal-avatar-crop .form__actions {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+#modal-avatar-crop .form__actions .btn {
+  flex: 1 1 auto;
+  min-height: 46px; /* alvo de toque confortável */
+  touch-action: manipulation;
+}
+
+.avatar-cropper {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  /* Altura adaptativa: cresce em telas altas, encolhe em telas curtas */
+  height: clamp(170px, 44vh, 420px);
+  height: clamp(170px, 44dvh, 420px);
+  min-height: 170px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.08);
+  /* Deixa o Cropper gerenciar pinça/arrasto sem o navegador interceptar */
+  touch-action: none;
+}
 .avatar-cropper img { max-width: 100%; display: block; margin: 0 auto; }
+
+#modal-avatar-crop .cropper-container { touch-action: none; }
+
 /* Overlay fixo sobre a área de seleção: marca em vermelho o que NÃO aparece no
    card (aro, logo no topo e "EU VOU!" na base). É posicionado via JS sobre a
    caixa de corte, então acompanha zoom/movimento. */
@@ -3317,6 +3401,20 @@ body.no-scroll {
 #modal-avatar-crop .cropper-point {
   background-color: var(--secondary);
   border-radius: 50%;
+}
+/* Área de toque ampliada (≈30px) em volta do ponto, sem deslocar o ponto
+   visual — o halo é centralizado com translate(-50%,-50%). Essencial para
+   redimensionar com o dedo em telas sensíveis ao toque. */
+#modal-avatar-crop .cropper-point::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 198, 26, 0.28);
 }
 #modal-avatar-crop .cropper-point.point-ne,
 #modal-avatar-crop .cropper-point.point-nw,
