@@ -354,6 +354,23 @@ async function formPage(req, res) {
   res.render('inscricao', { prices: PRICES, activeNav: 'inscricao', athleteLimitReached });
 }
 
+// Proteção contra duplo clique / internet ruim: se duas requisições passam pelo
+// SELECT de CPF (ambas veem "não existe") e tentam criar a inscrição, a segunda é
+// rejeitada pela constraint UNIQUE de `cpf`. Isso NÃO é um erro para o usuário —
+// devolvemos a inscrição que venceu a corrida e seguimos como sucesso.
+async function createRegistrationIdempotent(payload) {
+  try {
+    const reg = await Registration.create(payload);
+    return { reg, created: true };
+  } catch (err) {
+    if (err && err.name === 'SequelizeUniqueConstraintError') {
+      const reg = await Registration.findOne({ where: { cpf: payload.cpf } });
+      if (reg) return { reg, created: false };
+    }
+    throw err;
+  }
+}
+
 async function submit(req, res) {
   try {
     const { type, name, realName, cpf, birthDate, group, city, phone, terms, healthConsent } = req.body;
@@ -411,7 +428,7 @@ async function submit(req, res) {
       return res.render('inscricao_encerrada', { layout: 'main', activeNav: 'inscricao', limitAtletas: true });
     }
     const amount = calcAmount(type);
-    const reg = await Registration.create({
+    const { reg, created } = await createRegistrationIdempotent({
       type,
       name,
       realName: cleanRealName || null,
@@ -424,7 +441,9 @@ async function submit(req, res) {
       amount,
       paymentStatus: 'pending',
     });
-    req.session.flash = { type: 'info', message: 'Dados enviados para o banco de dados. Faça o pagamento para confirmar sua inscrição.' };
+    req.session.flash = created
+      ? { type: 'info', message: 'Dados enviados para o banco de dados. Faça o pagamento para confirmar sua inscrição.' }
+      : { type: 'info', message: 'Sua inscrição já havia sido registrada. Prossiga com o pagamento abaixo.' };
     return res.redirect(`/inscricao/pagamento/${reg.id}`);
   } catch (err) {
     console.error('Erro ao submeter inscrição:', err);
@@ -495,7 +514,7 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
     }
 
     const amount = calcAmount(type);
-    const reg = await Registration.create({
+    const { reg, created } = await createRegistrationIdempotent({
       type,
       name,
       realName: cleanRealName || null,
@@ -509,7 +528,9 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
       paymentStatus: 'pending',
     });
 
-    if (req.file && req.file.buffer) {
+    // `created=false` => outra requisição (duplo clique/rede ruim) criou a mesma
+    // inscrição. Não mexemos na foto dela para não sobrescrever a original.
+    if (created && req.file && req.file.buffer) {
       // Comprimir/normalizar imagem para reduzir tamanho e evitar max_allowed_packet
       let processed = req.file.buffer;
       try {
@@ -545,7 +566,9 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
         }
       }
     }
-    req.session.flash = { type: 'info', message: 'Dados enviados para o banco de dados. Faça o pagamento para confirmar sua inscrição.' };
+    req.session.flash = created
+      ? { type: 'info', message: 'Dados enviados para o banco de dados. Faça o pagamento para confirmar sua inscrição.' }
+      : { type: 'info', message: 'Sua inscrição já havia sido registrada. Prossiga com o pagamento abaixo.' };
     setImmediate(() => prefetchPix(reg.id));
     return res.redirect(`/inscricao/pagamento/${reg.id}`);
   } catch (err) {
@@ -657,28 +680,38 @@ async function refreshPixInBackground(regId) {
   }
 }
 
-// Dispara (sem bloquear) a criação do PIX logo após a inscrição. Nada aqui é
-// aguardado pela resposta HTTP: se o Mercado Pago falhar, a página de pagamento
-// simplesmente tenta de novo pelo endpoint /inscricao/pix/:id.
-function prefetchPix(regId) {
-  if (!regId) return null;
+// Garante UM único PIX em criação por inscrição. Sem isto, duas chamadas
+// concorrentes (pré-geração da inscrição + GET /inscricao/pix/:id, ou duplo
+// clique na página de pagamento) passariam as duas pelo teste
+// `if (!reg.mpPaymentId)` e gerariam DOIS PIX válidos — duas cobranças para a
+// mesma inscrição. Aqui a segunda chamada aguarda a mesma tarefa em andamento.
+function ensurePixInFlight(regId) {
+  if (!regId) return Promise.resolve(null);
   const running = pixPrefetchInFlight.get(regId);
   if (running) return running;
   const task = (async () => {
     try {
       const reg = await Registration.findByPk(regId, { attributes: REG_LIGHT_ATTRS });
-      if (!reg || reg.paymentStatus === 'paid') return;
+      if (!reg || reg.paymentStatus === 'paid') return null;
       if (!reg.mpPaymentId || !reg.mpQrCode || !reg.mpQrCodeBase64) {
         await ensurePixForRegistration(reg);
       }
-    } catch (e) {
-      console.warn('Pré-geração do PIX falhou (será tentada na página de pagamento):', e.message);
+      return reg;
     } finally {
       pixPrefetchInFlight.delete(regId);
     }
   })();
   pixPrefetchInFlight.set(regId, task);
   return task;
+}
+
+// Dispara (sem bloquear) a criação do PIX logo após a inscrição. Nada aqui é
+// aguardado pela resposta HTTP: se o Mercado Pago falhar, a página de pagamento
+// simplesmente tenta de novo pelo endpoint /inscricao/pix/:id.
+function prefetchPix(regId) {
+  return ensurePixInFlight(regId).catch((e) => {
+    console.warn('Pré-geração do PIX falhou (será tentada na página de pagamento):', e.message);
+  });
 }
 
 async function paymentPage(req, res) {
@@ -781,15 +814,12 @@ async function ensurePix(req, res) {
     if (reg.paymentStatus === 'paid') return res.json({ status: 'paid' });
 
     if (!reg.mpPaymentId || !reg.mpQrCode || !reg.mpQrCodeBase64) {
-      // Se a pré-geração disparada na inscrição ainda está rodando, apenas
-      // aguardamos ela — em vez de criar um segundo PIX para a mesma inscrição.
-      const inFlight = pixPrefetchInFlight.get(id);
-      if (inFlight) {
-        await inFlight.catch(() => {});
-        reg = await Registration.findByPk(id, { attributes: REG_LIGHT_ATTRS }) || reg;
-      } else {
-        await ensurePixForRegistration(reg);
-      }
+      // Deduplica com qualquer criação de PIX já em andamento (pré-geração da
+      // inscrição ou outra chamada concorrente a este mesmo endpoint), evitando
+      // gerar um segundo PIX para a mesma inscrição. Em caso de falha, o erro
+      // sobe para o catch externo e o cliente reexibe o aviso de tentar de novo.
+      await ensurePixInFlight(id);
+      reg = await Registration.findByPk(id, { attributes: REG_LIGHT_ATTRS }) || reg;
     }
 
     return res.json({

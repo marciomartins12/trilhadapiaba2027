@@ -52,6 +52,35 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Anti duplo clique: em conexão ruim o usuário toca "Enviar" várias vezes e
+  // saem vários POSTs. Trava o botão no primeiro envio. Se a navegação não
+  // acontecer (ex.: falha de rede), libera de novo após alguns segundos para
+  // não deixar o usuário preso.
+  const form = document.querySelector('form.form');
+  if (form) {
+    let submitting = false;
+    form.addEventListener('submit', (e) => {
+      if (submitting) { e.preventDefault(); return; }
+      submitting = true;
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        if (!btn.dataset.originalLabel) btn.dataset.originalLabel = btn.textContent;
+        btn.textContent = 'Enviando...';
+      }
+      // Trava de segurança: se nada navegar em 20s, reabilita para nova tentativa.
+      setTimeout(() => {
+        submitting = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+          if (btn.dataset.originalLabel) btn.textContent = btn.dataset.originalLabel;
+        }
+      }, 20000);
+    });
+  }
+
   // Preview da imagem do avatar
   const avatarInput = document.getElementById('avatar');
   const preview = document.getElementById('avatar-preview');
