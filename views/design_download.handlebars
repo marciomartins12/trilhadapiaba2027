@@ -136,7 +136,7 @@
             canvas.height = bg.height;
             const ctx = canvas.getContext('2d');
             let photo = null;
-            try { photo = await loadImage(`/inscricao/avatar-data/${it.id}`); } catch (_) {}
+            try { photo = await loadImage(`/inscricao/avatar-data/${it.id}${it.updatedAt ? `?v=${it.updatedAt}` : ''}`); } catch (_) {}
             // Mesma composição do card individual: foto centralizada no círculo e
             // molde por cima (brasão e "EU VOU!" sempre visíveis).
             CardRender.drawCard(ctx, { molde: bg, photo, name: it.name, group: it.group, city: it.city });

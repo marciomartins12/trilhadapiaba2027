@@ -989,7 +989,10 @@ async function cardPage(req, res) {
     medalEligible,
     medalCutoff,
   };
-    res.render('inscricao_card', { reg: viewReg, cardInfo, activeNav: 'inscricao' });
+  // Versão da foto (muda ao trocar a imagem). Vai na URL do avatar (?v=) para o
+  // navegador poder cachear a foto em vez de rebaixá-la do banco a cada visita.
+  const avatarVersion = viewReg.updatedAt ? new Date(viewReg.updatedAt).getTime() : 0;
+  res.render('inscricao_card', { reg: viewReg, cardInfo, avatarVersion, activeNav: 'inscricao' });
   } catch (err) {
     console.error('Erro card:', err);
     res.status(500).send('Erro interno');
@@ -1120,39 +1123,50 @@ async function cardDownloadCanvas(req, res) {
   }
 }
 // Endpoint para retornar a imagem do avatar a partir do banco (BLOB)
+// Cache: a foto só muda quando o usuário troca a imagem (updatedAt muda). Assim,
+// quando a URL traz ?v=<versão> (o que o card e o ZIP do admin fazem) liberamos
+// cache de longo prazo no navegador — a foto deixa de ser rebaixada do banco a
+// cada visita. Sem ?v= (URL "crua"), revalidamos sempre pelo ETag.
 async function avatarData(req, res) {
   try {
     const { id } = req.params;
-    const reg = await Registration.findByPk(id);
+    // Somente as colunas necessárias: evita carregar do banco campos grandes e
+    // inúteis aqui (ex.: mpQrCodeBase64) a cada requisição da foto.
+    const reg = await Registration.findByPk(id, {
+      attributes: ['id', 'avatarData', 'avatarPath', 'updatedAt'],
+    });
     if (!reg) return res.status(404).send('Inscrição não encontrada');
+
+    let buf = null;
     // Preferir dado binário do banco; fallback para arquivo em disco
     if (reg.avatarData && reg.avatarData.length) {
-      const buf = Buffer.isBuffer(reg.avatarData) ? reg.avatarData : Buffer.from(reg.avatarData);
-      // Detectar tipo de imagem por assinatura
-      let mime = 'application/octet-stream';
-      if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) {
-        mime = 'image/png';
-      } else if (buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xD8) {
-        mime = 'image/jpeg';
-      } else if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
-        mime = 'image/gif';
-      } else if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
-        mime = 'image/webp';
-      }
-      res.set('Content-Type', mime);
-      return res.send(buf);
+      buf = Buffer.isBuffer(reg.avatarData) ? reg.avatarData : Buffer.from(reg.avatarData);
+    } else if (reg.avatarPath) {
+      try { buf = fs.readFileSync(path.join(__dirname, '..', '..', 'public', reg.avatarPath)); } catch (_) {}
     }
-    if (reg.avatarPath) {
-      const filePath = path.join(__dirname, '..', '..', 'public', reg.avatarPath);
-      try {
-        const buf = fs.readFileSync(filePath);
-        res.set('Content-Type', 'image/png');
-        return res.send(buf);
-      } catch (e) {
-        // continua para 404
-      }
+    if (!buf) return res.status(404).send('Avatar não encontrado');
+
+    // Detectar tipo de imagem por assinatura
+    let mime = 'application/octet-stream';
+    if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) {
+      mime = 'image/png';
+    } else if (buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xD8) {
+      mime = 'image/jpeg';
+    } else if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+      mime = 'image/gif';
+    } else if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+      mime = 'image/webp';
     }
-    return res.status(404).send('Avatar não encontrado');
+
+    const updatedMs = reg.updatedAt ? new Date(reg.updatedAt).getTime() : 0;
+    const etag = `W/"av-${reg.id}-${updatedMs}-${buf.length}"`;
+    res.set('Cache-Control', (typeof req.query.v === 'string' && req.query.v)
+      ? 'private, max-age=31536000, immutable'
+      : 'private, no-cache');
+    res.set('ETag', etag);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.set('Content-Type', mime);
+    return res.send(buf);
   } catch (err) {
     console.error('Erro ao obter avatarData:', err);
     res.status(500).send('Erro interno');

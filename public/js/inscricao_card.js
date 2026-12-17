@@ -47,8 +47,10 @@
 
     // A foto vem do BLOB no banco; se não existir, cai para o arquivo em disco.
     async function loadPhoto() {
+      const avatarVersion = (composer.getAttribute('data-avatar-version') || '').trim();
+      const avatarUrl = `/inscricao/avatar-data/${regId}${avatarVersion ? `?v=${encodeURIComponent(avatarVersion)}` : ''}`;
       try {
-        const res = await fetch(`/inscricao/avatar-data/${regId}`);
+        const res = await fetch(avatarUrl);
         if (res.ok) {
           const url = URL.createObjectURL(await res.blob());
           const img = await loadImage(url);

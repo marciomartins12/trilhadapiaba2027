@@ -373,8 +373,13 @@ async function ensureMoldeHollow(force = false) {
     outBuf[i * 4 + 3] = blur[i * 3];
   }
 
-  await sharp(outBuf, { raw: { width: W, height: H, channels: 4 } }).png().toFile(out);
-  console.log(`[molde] moldeCard-hollow.png gerado (${W}x${H})`);
+  // PNG SEM perda, porém com compressão no máximo: o default gerava ~5 MB, o que
+  // fazia o card demorar a abrir no celular. Com level 9 + effort 10 o arquivo cai
+  // para ~600 KB mantendo os pixels IDÊNTICOS (zero risco de artefato no furo).
+  await sharp(outBuf, { raw: { width: W, height: H, channels: 4 } })
+    .png({ compressionLevel: 9, effort: 10 })
+    .toFile(out);
+  console.log(`[molde] moldeCard-hollow.png gerado (${W}x${H}, ${(fs.statSync(out).size / 1024).toFixed(0)} KB)`);
   await ensureMoldeCropMask(true);
   return out;
 }

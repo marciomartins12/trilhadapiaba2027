@@ -1055,9 +1055,16 @@ module.exports = {
       const { Op } = require('sequelize');
       const regs = await Registration.findAll({
         where: { paymentStatus: 'paid', type: 'ATLETA', paidOrder: { [Op.between]: [from, to] } },
+        // Sem a lista de colunas, o Sequelize trazia o avatarData (blob de ~200KB)
+        // de TODOS os registros do intervalo — pesado e inútil aqui, pois a foto é
+        // baixada depois, uma a uma, pelo endpoint /inscricao/avatar-data/:id.
+        attributes: ['id', 'name', 'group', 'city', 'paidOrder', 'updatedAt'],
         order: [['paidOrder', 'ASC']]
       });
-      const out = regs.map(r => ({ id: r.id, name: r.name, group: r.group, city: r.city, paidOrder: r.paidOrder }));
+      const out = regs.map(r => ({
+        id: r.id, name: r.name, group: r.group, city: r.city, paidOrder: r.paidOrder,
+        updatedAt: r.updatedAt ? new Date(r.updatedAt).getTime() : 0,
+      }));
       return res.json({ items: out });
     } catch (e) {
       return res.status(500).json({ error: 'server_error' });
