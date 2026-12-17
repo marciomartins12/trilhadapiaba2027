@@ -638,6 +638,13 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
   }
 }];
 
+// Descrição do PIX exibida no comprovante do Mercado Pago: identifica o atleta
+// pelo nome e pelo ID da inscrição (em vez do genérico "Inscrição Atleta").
+function pixDescription(reg) {
+  const nome = (reg.realName || reg.name || '').toString().trim();
+  return nome ? `${nome} - ID ${reg.id}` : `Inscrição - ID ${reg.id}`;
+}
+
 // Garante que exista um PIX válido para a inscrição (cria se necessário e
 // recupera o QR quando o pagamento já existe mas o QR não foi salvo).
 // É a operação "cara" (chamada externa ao Mercado Pago) — deve rodar fora do
@@ -645,7 +652,7 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
 async function ensurePixForRegistration(reg) {
   const amountUsed = Number(reg.amount);
   if (!reg.mpPaymentId) {
-    const payment = await createPixPayment({ amount: reg.amount, description: `Inscrição ${reg.type}`, cpf: reg.cpf, email: null, name: reg.realName || reg.name, externalReference: reg.id });
+    const payment = await createPixPayment({ amount: reg.amount, description: pixDescription(reg), cpf: reg.cpf, email: null, name: reg.realName || reg.name, externalReference: reg.id });
     console.log('Pagamento PIX criado:', { id: payment?.id, status: payment?.status });
     const tx = payment.point_of_interaction?.transaction_data || {};
     reg.mpPaymentId = payment?.id ? String(payment.id) : reg.mpPaymentId;
@@ -660,7 +667,7 @@ async function ensurePixForRegistration(reg) {
   const status = String(payment?.status || '').toLowerCase();
   const tx = payment?.point_of_interaction?.transaction_data || {};
   if (['expired', 'cancelled', 'rejected', 'refunded', 'charged_back'].includes(status)) {
-    const newPayment = await createPixPayment({ amount: reg.amount, description: `Inscrição ${reg.type}`, cpf: reg.cpf, email: null, name: reg.realName || reg.name, externalReference: reg.id });
+    const newPayment = await createPixPayment({ amount: reg.amount, description: pixDescription(reg), cpf: reg.cpf, email: null, name: reg.realName || reg.name, externalReference: reg.id });
     const ntx = newPayment?.point_of_interaction?.transaction_data || {};
     reg.mpPaymentId = newPayment?.id ? String(newPayment.id) : reg.mpPaymentId;
     reg.mpQrCode = ntx.qr_code || null;
@@ -719,7 +726,7 @@ async function refreshPixInBackground(regId) {
     const payment = await getPaymentById(reg.mpPaymentId);
     const status = String(payment?.status || '').toLowerCase();
     if (['expired', 'cancelled', 'rejected', 'refunded', 'charged_back'].includes(status)) {
-      const newPayment = await createPixPayment({ amount: reg.amount, description: `Inscrição ${reg.type}`, cpf: reg.cpf, email: null, name: reg.realName || reg.name, externalReference: reg.id });
+      const newPayment = await createPixPayment({ amount: reg.amount, description: pixDescription(reg), cpf: reg.cpf, email: null, name: reg.realName || reg.name, externalReference: reg.id });
       const ntx = newPayment?.point_of_interaction?.transaction_data || {};
       reg.mpPaymentId = newPayment?.id ? String(newPayment.id) : reg.mpPaymentId;
       reg.mpQrCode = ntx.qr_code || null;
