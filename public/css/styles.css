@@ -1270,6 +1270,11 @@ body.no-scroll {
   color: #fff;
 }
 
+/* O último parágrafo não adiciona margem inferior (evita altura extra no card) */
+.about__card .section__content p:last-child {
+  margin-bottom: 0;
+}
+
 .about__card .section__content strong {
   color: var(--secondary);
 }
