@@ -338,13 +338,16 @@ initDb().then(() => {
     // Depois de trocar uma imagem e reiniciar, refaz os .webp que ficaram velhos.
     // É o que garante que o <picture> não continue servindo a imagem antiga.
     try {
-      const { syncWebp, ensureMoldeHollow } = require('./scripts/optimize-images');
+      const { syncWebp, ensureMoldeHollow, ensureMoldeCropMask } = require('./scripts/optimize-images');
       syncWebp()
         .then(r => { if (r && r.gerados) console.log(`[webp] ${r.gerados} imagem(ns) sincronizada(s) no start`); })
         .catch(e => console.warn('[webp] Falha ao sincronizar no start:', e.message));
       // Monta o molde do card com o círculo "vazado" (onde entra a foto).
       ensureMoldeHollow()
         .catch(e => console.warn('[molde] Falha ao gerar molde vazado no start:', e.message));
+      // Overlay vermelho da tela de corte (mostra o que não aparece no card).
+      ensureMoldeCropMask()
+        .catch(e => console.warn('[molde] Falha ao gerar máscara de corte no start:', e.message));
     } catch (e) {
       console.warn('[webp] Sincronização indisponível:', e.message);
     }

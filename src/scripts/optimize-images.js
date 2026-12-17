@@ -149,7 +149,7 @@ async function ensureMoldeHollow(force = false) {
       const { data: px } = await sharp(out).ensureAlpha()
         .extract({ left: Math.round(SW * 0.5) - 1, top: Math.round(SH * 0.4177083) - 1, width: 3, height: 3 })
         .raw().toBuffer({ resolveWithObject: true });
-      if (px[3] === 0) return out;
+      if (px[3] === 0) { await ensureMoldeCropMask(); return out; }
     } catch (_) { return out; }
   }
 
@@ -220,10 +220,55 @@ async function ensureMoldeHollow(force = false) {
 
   await sharp(outBuf, { raw: { width: W, height: H, channels: 4 } }).png().toFile(out);
   console.log(`[molde] moldeCard-hollow.png gerado (${W}x${H})`);
+  await ensureMoldeCropMask(true);
   return out;
 }
 
-module.exports = { run, syncWebp, ensureMoldeHollow };
+// Gera um OVERLAY de referência para a TELA DE CORTE da foto: recorta o molde
+// vazado na caixa do círculo e pinta de VERMELHO translúcido tudo que, dentro do
+// círculo, fica coberto pela arte do molde (aro, logo no topo e "EU VOU!" na base).
+// Assim, na hora de posicionar a foto, o usuário vê exatamente o que NÃO aparecerá.
+//
+// O quadrado do corte é 1:1 e corresponde à caixa do círculo (mesma proporção da
+// foto no card), então este overlay se alinha à área de seleção em qualquer zoom.
+async function ensureMoldeCropMask(force = false) {
+  const hollow = path.join(imgDir, 'moldeCard-hollow.png');
+  const out = path.join(imgDir, 'moldeCard-crop-mask.png');
+  if (!fs.existsSync(hollow)) return null;
+  if (!force && fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(hollow).mtimeMs) return out;
+
+  const meta = await sharp(hollow).metadata();
+  const SW = meta.width || 1080, SH = meta.height || 1920;
+  // Mesma geometria do card (public/js/card-render.js — LAYOUT.circle).
+  const cx = SW * 0.5, cy = SH * 0.4177083, r = SW * 0.4092593, m = 4;
+  const box = Math.round(r * 2 + m * 2);
+  const left = Math.round(cx - r - m), top = Math.round(cy - r - m);
+
+  const { data, info } = await sharp(hollow).ensureAlpha()
+    .extract({ left, top, width: box, height: box })
+    .raw().toBuffer({ resolveWithObject: true });
+  const ch = info.channels;
+  const half = box / 2;
+
+  const outBuf = Buffer.alloc(box * box * 4);
+  for (let y = 0; y < box; y++) {
+    for (let x = 0; x < box; x++) {
+      const i = y * box + x;
+      // Dentro do círculo e opaco no molde => a foto fica escondida atrás da arte.
+      const hidden = Math.hypot(x - half, y - half) <= half + 1 && data[i * ch + 3] > 128;
+      outBuf[i * 4] = 220;
+      outBuf[i * 4 + 1] = 38;
+      outBuf[i * 4 + 2] = 38;
+      outBuf[i * 4 + 3] = hidden ? 150 : 0;
+    }
+  }
+
+  await sharp(outBuf, { raw: { width: box, height: box, channels: 4 } }).png().toFile(out);
+  console.log(`[molde] moldeCard-crop-mask.png gerado (${box}x${box})`);
+  return out;
+}
+
+module.exports = { run, syncWebp, ensureMoldeHollow, ensureMoldeCropMask };
 
 if (require.main === module) {
   run().catch(e => { console.error('Erro na otimização:', e); process.exit(1); });

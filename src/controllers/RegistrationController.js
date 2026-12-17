@@ -596,9 +596,12 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
       // Comprimir/normalizar imagem para reduzir tamanho e evitar max_allowed_packet
       let processed = req.file.buffer;
       try {
-        processed = await sharp(req.file.buffer)
+        // O corte é 1:1 (círculo do card) — guardamos também em 1:1. Salvar em
+        // proporção diferente (ex.: 1024x818) recortava a foto de novo e o card
+        // recortava outra vez, causando o efeito de "zoom"/desalinhamento.
+        processed = await sharp(processed)
           .rotate()
-          .resize({ width: 1024, height: 818, fit: 'cover' })
+          .resize({ width: 1024, height: 1024, fit: 'cover' })
           .toFormat('webp', { quality: 82 })
           .toBuffer();
       } catch (_) {}
@@ -987,9 +990,10 @@ const uploadAvatar = [upload.single('avatar'), async (req, res) => {
     if (req.file && req.file.buffer) {
       let processed = req.file.buffer;
       try {
+        // 1:1 para casar com o corte e com o círculo do card (sem duplo recorte).
         processed = await sharp(processed)
           .rotate()
-          .resize({ width: 1024, height: 818, fit: 'cover' })
+          .resize({ width: 1024, height: 1024, fit: 'cover' })
           .toFormat('webp', { quality: 82 })
           .toBuffer();
       } catch (_) {}

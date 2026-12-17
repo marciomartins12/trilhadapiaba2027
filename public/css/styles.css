@@ -3272,8 +3272,23 @@ body.no-scroll {
 }
 
 /* Area de corte do avatar — agora CIRCULAR (o card tem a foto redonda) */
-.avatar-cropper { max-height: 65vh; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,0.08); }
+.avatar-cropper { position: relative; max-height: 65vh; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,0.08); }
 .avatar-cropper img { max-width: 100%; display: block; margin: 0 auto; }
+/* Overlay fixo sobre a área de seleção: marca em vermelho o que NÃO aparece no
+   card (aro, logo no topo e "EU VOU!" na base). É posicionado via JS sobre a
+   caixa de corte, então acompanha zoom/movimento. */
+.avatar-crop-hidden {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  display: none;
+  pointer-events: none;
+  z-index: 10;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
 /* Fora do círculo = área vermelha (não aparece no card) */
 #modal-avatar-crop .cropper-modal {
   background-color: #dc2626;

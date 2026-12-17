@@ -79,9 +79,10 @@
           <button class="modal__close" type="button" aria-label="Fechar" data-modal-close>&times;</button>
         </div>
         <div class="modal__content">
-          <p>A área dentro do círculo é como a foto vai aparecer no card. O que estiver na parte vermelha (fora do círculo) será cortado.</p>
+          <p>A área dentro do círculo é como a foto vai aparecer no card. O que estiver na parte vermelha será cortado ou ficará escondido atrás da logo (topo) e do "EU VOU!" (base). Posicione o rosto na parte livre.</p>
           <div class="avatar-cropper">
             <img id="avatar-crop-image" alt="Imagem para corte" src="" />
+            <div class="avatar-crop-hidden" id="avatar-crop-hidden" aria-hidden="true" style="background-image:url('{{asset '/public/img/moldeCard-crop-mask.png'}}')"></div>
           </div>
           <div class="form__actions" style="margin-top: 10px; display: flex; gap: 10px;">
             <button type="button" class="btn btn--primary" id="avatar-crop-apply">Aplicar corte</button>

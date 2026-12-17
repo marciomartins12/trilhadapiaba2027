@@ -53,13 +53,31 @@ document.addEventListener('DOMContentLoaded', () => {
   const cropModalSelector = '#modal-avatar-crop';
   const cropImageEl = document.getElementById('avatar-crop-image');
   const cropApplyBtn = document.getElementById('avatar-crop-apply');
+  const cropHiddenEl = document.getElementById('avatar-crop-hidden');
   let cropper = null;
   let selectedFile = null;
+  // Alinha o overlay vermelho (o que NÃO aparece no card) exatamente sobre a
+  // área de seleção do corte. É chamado a cada mudança do cropper (zoom/mover/
+  // redimensionar), então acompanha a caixa mesmo que ela se mova.
+  function positionCropHidden() {
+    if (!cropHiddenEl) return;
+    const wrap = cropHiddenEl.parentElement;
+    const cropBox = wrap && wrap.querySelector('.cropper-crop-box');
+    if (!cropBox) { cropHiddenEl.style.display = 'none'; return; }
+    const c = wrap.getBoundingClientRect();
+    const b = cropBox.getBoundingClientRect();
+    cropHiddenEl.style.display = 'block';
+    cropHiddenEl.style.left = (b.left - c.left) + 'px';
+    cropHiddenEl.style.top = (b.top - c.top) + 'px';
+    cropHiddenEl.style.width = b.width + 'px';
+    cropHiddenEl.style.height = b.height + 'px';
+  }
   // Limpa estado do crop e reabilita seleção do mesmo arquivo novamente
   function cleanupAvatarCrop() {
     try { if (cropper) cropper.destroy(); } catch (_) {}
     cropper = null;
     selectedFile = null;
+    if (cropHiddenEl) cropHiddenEl.style.display = 'none';
     if (cropImageEl) cropImageEl.src = '';
     if (avatarInput) avatarInput.value = '';
     if (preview) {
@@ -124,6 +142,9 @@ document.addEventListener('DOMContentLoaded', () => {
             guides: false,
             center: false,
             highlight: false,
+            // Reposiciona o overlay vermelho sempre que a área de corte mudar.
+            ready: () => requestAnimationFrame(positionCropHidden),
+            crop: () => requestAnimationFrame(positionCropHidden),
           });
         } else {
           // Fallback: sem cropper, apenas prévia
