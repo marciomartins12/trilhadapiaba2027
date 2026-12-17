@@ -383,53 +383,15 @@ async function submit(req, res) {
 
     const existing = await Registration.findOne({ where: { cpf: cpfDigits } });
     if (existing) {
-      // Atualiza a inscrição existente com os dados NOVOS mais recentes (evita perda de correção de nome/cidade etc)
-      // Apenas atualiza campos textuais/opcionais; amount É recalculado se o tipo mudar
-      const oldType = existing.type;
-      let dirty = false;
-      const assignIfChanged = (field, newValue) => {
-        const prev = existing[field];
-        const normPrev = (prev === undefined || prev === null) ? null : (typeof prev === 'string' ? prev.trim() : prev);
-        const normNew = (newValue === undefined || newValue === null) ? null : (typeof newValue === 'string' ? newValue.trim() : newValue);
-        if (normPrev !== normNew && normNew !== null && normNew !== '') {
-          existing[field] = newValue;
-          dirty = true;
-        }
-      };
-      if (type) assignIfChanged('type', type);
-      if (name) assignIfChanged('name', name);
-      assignIfChanged('realName', cleanRealName);
-      assignIfChanged('group', group);
-      assignIfChanged('city', city);
-      assignIfChanged('phone', phone ? onlyDigits(phone) : null);
-      if (parsedBirth) assignIfChanged('birthDate', parsedBirth.dateISO);
-
-      // Se o tipo da inscrição mudou, recalcula o valor e invalida o PIX gerado com o valor antigo
-      const typeChanged = existing.type && String(existing.type) !== String(oldType);
-      if (typeChanged) {
-        const newAmount = calcAmount(existing.type);
-        if (existing.amount == null || Number(existing.amount) !== Number(newAmount)) {
-          // Não invalida um PIX que possa já ter sido pago (webhook atrasado):
-          // resetPixIfSafe só limpa/cancela quando o estado no Mercado Pago permite.
-          const pixState = existing.mpPaymentId ? await resetPixIfSafe(existing) : 'none';
-          if (pixState === 'approved' || pixState === 'unknown') {
-            // Pagamento preservado: reverte o tipo para não invalidar o PIX existente.
-            existing.type = oldType;
-          } else {
-            existing.amount = newAmount;
-            dirty = true;
-          }
-        }
-      }
-
-      if (dirty) await existing.save();
-
+      // CPF já cadastrado: NÃO sobrescrevemos a inscrição existente com os dados
+      // digitados agora (antes isso substituía nome/grupo/cidade do registro já
+      // feito). Avisamos e levamos o usuário à inscrição já criada — pagamento, se
+      // pendente; cartão/avatar, se já paga.
       if (existing.paymentStatus === 'pending') {
-        let notice = dirty ? 'Seus dados foram atualizados. Prossiga com o pagamento abaixo.' : 'Você já iniciou uma inscrição com este CPF. Prossiga com o pagamento abaixo.';
+        let notice = 'Você já iniciou uma inscrição com este CPF. Prossiga com o pagamento abaixo.';
         // Limite de atletas atingido: converte a inscrição pendente para ACOMPANHANTE,
         // com o valor recalculado e o PIX antigo invalidado (mesma regra da página de pagamento).
-        // Se o limite foi atingido, converte ATLETA→ACOMPANHANTE sem destruir um
-        // PIX já aprovado (webhook atrasado): nesse caso confirma o pagamento.
+        // Não destrói um PIX já aprovado (webhook atrasado): nesse caso confirma o pagamento.
         const conv = await convertPendingAthleteIfOverLimit(existing);
         if (conv === 'paid') {
           req.session.flash = { type: 'info', message: 'O limite de ciclistas foi atingido, mas seu pagamento já havia sido aprovado. Veja seu cartão abaixo.' };
@@ -441,7 +403,7 @@ async function submit(req, res) {
         req.session.flash = { type: 'info', message: notice };
         return res.redirect(`/inscricao/pagamento/${existing.id}`);
       }
-      req.session.flash = { type: 'info', message: dirty ? 'Dados atualizados. Sua inscrição já está paga; veja seu cartão abaixo.' : 'Você já possui uma inscrição paga com este CPF.' };
+      req.session.flash = { type: 'info', message: 'Você já realizou uma inscrição com este CPF. Veja seu cartão abaixo.' };
       return res.redirect(`/inscricao/card/${existing.id}`);
     }
 
@@ -504,59 +466,14 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
 
     const existing = await Registration.findOne({ where: { cpf: cpfDigits } });
     if (existing) {
-      // Mesmo fluxo: atualiza campos textuais/opcionais; amount É recalculado se o tipo mudar
-      const oldType = existing.type;
-      let dirty = false;
-      const assignIfChanged = (field, newValue) => {
-        const prev = existing[field];
-        const normPrev = (prev === undefined || prev === null) ? null : (typeof prev === 'string' ? prev.trim() : prev);
-        const normNew = (newValue === undefined || newValue === null) ? null : (typeof newValue === 'string' ? newValue.trim() : newValue);
-        if (normPrev !== normNew && normNew !== null && normNew !== '') {
-          existing[field] = newValue;
-          dirty = true;
-        }
-      };
-      if (type) assignIfChanged('type', type);
-      if (name) assignIfChanged('name', name);
-      assignIfChanged('realName', cleanRealName);
-      assignIfChanged('group', group);
-      assignIfChanged('city', city);
-      assignIfChanged('phone', phone ? onlyDigits(phone) : null);
-      if (parsedBirth) assignIfChanged('birthDate', parsedBirth.dateISO);
-
-      // Se o tipo da inscrição mudou, recalcula o valor e invalida o PIX gerado com o valor antigo
-      const typeChanged = existing.type && String(existing.type) !== String(oldType);
-      if (typeChanged) {
-        const newAmount = calcAmount(existing.type);
-        if (existing.amount == null || Number(existing.amount) !== Number(newAmount)) {
-          // Não invalida um PIX que possa já ter sido pago (webhook atrasado):
-          // resetPixIfSafe só limpa/cancela quando o estado no Mercado Pago permite.
-          const pixState = existing.mpPaymentId ? await resetPixIfSafe(existing) : 'none';
-          if (pixState === 'approved' || pixState === 'unknown') {
-            // Pagamento preservado: reverte o tipo para não invalidar o PIX existente.
-            existing.type = oldType;
-          } else {
-            existing.amount = newAmount;
-            dirty = true;
-          }
-        }
-      }
-
-      if (!existing.avatarData || !existing.avatarPath || String(existing.avatarData || '').length < 100) {
-        try {
-          existing.avatarData = req.file.buffer;
-          existing.avatarPath = `uploads/avatar-reg-${existing.id}.${(req.file.mimetype || '').split('/').pop() || 'jpg'}`;
-          dirty = true;
-        } catch (_) {}
-      }
-      if (dirty) await existing.save();
-
+      // CPF já cadastrado: NÃO sobrescrevemos a inscrição existente (nem os dados,
+      // nem a foto) com o que foi digitado agora. Avisamos e levamos o usuário à
+      // inscrição já criada — pagamento, se pendente; cartão/avatar, se já paga.
       if (existing.paymentStatus === 'pending') {
-        let notice = dirty ? 'Dados atualizados (inclusive foto). Prossiga com o pagamento.' : 'Você já iniciou uma inscrição com este CPF. Prossiga com o pagamento abaixo.';
+        let notice = 'Você já iniciou uma inscrição com este CPF. Prossiga com o pagamento abaixo.';
         // Limite de atletas atingido: converte a inscrição pendente para ACOMPANHANTE,
         // com o valor recalculado e o PIX antigo invalidado (mesma regra da página de pagamento).
-        // Se o limite foi atingido, converte ATLETA→ACOMPANHANTE sem destruir um
-        // PIX já aprovado (webhook atrasado): nesse caso confirma o pagamento.
+        // Não destrói um PIX já aprovado (webhook atrasado): nesse caso confirma o pagamento.
         const conv = await convertPendingAthleteIfOverLimit(existing);
         if (conv === 'paid') {
           req.session.flash = { type: 'info', message: 'O limite de ciclistas foi atingido, mas seu pagamento já havia sido aprovado. Veja seu cartão abaixo.' };
@@ -569,7 +486,7 @@ const submitWithUpload = [uploadInline.single('avatar'), async (req, res) => {
         setImmediate(() => prefetchPix(existing.id));
         return res.redirect(`/inscricao/pagamento/${existing.id}`);
       }
-      req.session.flash = { type: 'info', message: dirty ? 'Dados atualizados. Sua inscrição já está paga; veja seu cartão abaixo.' : 'Você já possui uma inscrição paga com este CPF.' };
+      req.session.flash = { type: 'info', message: 'Você já realizou uma inscrição com este CPF. Veja seu cartão abaixo.' };
       return res.redirect(`/inscricao/card/${existing.id}`);
     }
 
