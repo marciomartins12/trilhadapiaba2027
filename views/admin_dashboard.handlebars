@@ -16,11 +16,12 @@
         </span>
         <span>Gerenciar Inscrições</span>
       </div>
-      <p class="admin-card__desc">Veja todas as inscrições, filtre por cidade, grupo, nome e CPF. Confirme pagamentos, edite dados e cancele inscrições.</p>
+      <p class="admin-card__desc">{{#if (eq admin.role 'ADMIN2')}}Veja todas as inscrições, filtre por cidade, grupo, nome e CPF e confirme pagamentos.{{else}}Veja todas as inscrições, filtre por cidade, grupo, nome e CPF. Confirme pagamentos, edite dados e cancele inscrições.{{/if}}</p>
       <div class="admin-card__actions">
         <a href="/admin/inscricoes" class="btn btn--primary">Abrir Inscrições</a>
       </div>
     </div>
+    {{#unless (eq admin.role 'ADMIN2')}}
     <div class="admin-card">
       <div class="admin-card__title">
         <span class="admin-card__icon" aria-hidden="true">
@@ -50,6 +51,7 @@
         <a href="/admin/kits" class="btn btn--primary">Abrir Recebimento de Kits</a>
       </div>
     </div>
+    {{/unless}}
 
     
     <div class="admin-card">

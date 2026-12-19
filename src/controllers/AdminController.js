@@ -7,6 +7,16 @@ const { composeCard, assignPaidOrderIfNeeded, confirmPaymentAndAssignOrder, pars
 function isAdmin(req) {
   return !!req.session?.admin && req.session.admin.role === 'ADMIN';
 }
+// ADMIN2 = perfil limitado: acessa o painel e a lista de inscrições, mas só
+// pode CONFIRMAR pagamento — sem editar, cancelar, corrigir placas, exportar
+// nem acessar galeria/kits/usuários.
+function isAdmin2(req) {
+  return !!req.session?.admin && req.session.admin.role === 'ADMIN2';
+}
+// Área administrativa acessível a ADMIN e ADMIN2 (visualização + confirmação).
+function isAdminArea(req) {
+  return isAdmin(req) || isAdmin2(req);
+}
 function isDesign(req) {
   return !!req.session?.admin && req.session.admin.role === 'DESIGN';
 }
@@ -84,7 +94,7 @@ module.exports = {
     }
   },
   dashboard: (req, res) => {
-    if (!isAdmin(req)) {
+    if (!isAdminArea(req)) {
       console.log('[Dashboard] Acesso NEGADO. req.session.admin =', req.session?.admin || 'NULO');
       req.session.flash = { type: 'error', message: 'Sessão inválida ou permissão insuficiente. Faça login novamente.' };
       return res.redirect('/admin');
@@ -94,7 +104,7 @@ module.exports = {
   },
   registrationsList: async (req, res) => {
     try {
-      if (!isAdmin(req)) return res.redirect('/admin');
+      if (!isAdminArea(req)) return res.redirect('/admin');
       const { Op } = require('sequelize');
       const { name, cpf, city, group, status } = req.query || {};
       const where = {};
@@ -161,7 +171,7 @@ module.exports = {
   },
   registrationsConfirm: async (req, res) => {
     try {
-      if (!isAdmin(req)) return res.redirect('/admin');
+      if (!isAdminArea(req)) return res.redirect('/admin');
       const { id } = req.params;
       const reg = await Registration.findByPk(id);
       if (!reg) return res.status(404).send('Inscrição não encontrada');
@@ -1095,7 +1105,7 @@ module.exports = {
   },
   usersCreatePage: (req, res) => {
     if (!isAdmin(req)) return res.redirect('/admin');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Novo usuário</title><style>body{font-family:Arial,sans-serif;padding:24px}label{display:block;margin:8px 0}input,select{padding:6px 10px;margin-right:8px;width:320px;max-width:100%}button{padding:8px 14px;background:#0e5af0;color:#fff;border:none;border-radius:4px;cursor:pointer}a{color:#0e5af0}</style></head><body><h1>Criar novo usuário</h1><form method="POST" action="/admin/usuarios/novo"><label>Nome: <input type="text" name="name" required></label><label>E-mail: <input type="email" name="email" required></label><label>Senha: <input type="password" name="password" required></label><label>Perfil: <select name="role"><option value="ADMIN">ADMIN</option><option value="DESIGN">DESIGN</option></select></label><button type="submit">Criar usuário</button></form><p><a href="/admin/dashboard">Voltar ao dashboard</a></p></body></html>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Novo usuário</title><style>body{font-family:Arial,sans-serif;padding:24px}label{display:block;margin:8px 0}input,select{padding:6px 10px;margin-right:8px;width:320px;max-width:100%}button{padding:8px 14px;background:#0e5af0;color:#fff;border:none;border-radius:4px;cursor:pointer}a{color:#0e5af0}</style></head><body><h1>Criar novo usuário</h1><form method="POST" action="/admin/usuarios/novo"><label>Nome: <input type="text" name="name" required></label><label>E-mail: <input type="email" name="email" required></label><label>Senha: <input type="password" name="password" required></label><label>Perfil: <select name="role"><option value="ADMIN">ADMIN</option><option value="ADMIN2">ADMIN2</option><option value="DESIGN">DESIGN</option></select></label><button type="submit">Criar usuário</button></form><p><a href="/admin/dashboard">Voltar ao dashboard</a></p></body></html>`;
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
   },
@@ -1104,7 +1114,7 @@ module.exports = {
       if (!isAdmin(req)) return res.redirect('/admin');
       const { name, email, password, role } = req.body || {};
       const r = String(role || '').toUpperCase();
-      if (!name || !email || !password || !['ADMIN','DESIGN'].includes(r)) {
+      if (!name || !email || !password || !['ADMIN','ADMIN2','DESIGN'].includes(r)) {
         req.session.flash = { type: 'error', message: 'Preencha todos os campos corretamente.' };
         return res.redirect('/admin/usuarios/novo');
       }

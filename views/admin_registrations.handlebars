@@ -1,7 +1,9 @@
 <section class="section details">
   <div class="section__header section__header--with-action">
     <h2 class="section__title section__title--center">Inscrições</h2>
+    {{#unless (eq admin.role 'ADMIN2')}}
     <a href="/admin/inscricoes/exportar-docx" class="btn btn--compact btn--link section__action" title="Exportar lista de pagos para Word">Exportar lista para Word</a>
+    {{/unless}}
     <span class="section__divider" aria-hidden="true"></span>
   </div>
 
@@ -82,7 +84,9 @@
               </td>
               <td class="cell--actions">
                 <div class="table-actions" style="display:flex; align-items:center; gap:8px;">
+                  {{#unless (eq ../admin.role 'ADMIN2')}}
                   <a href="/admin/inscricoes/{{this.id}}/editar" class="btn icon-btn--edit" aria-label="Editar" title="Editar">Editar</a>
+                  {{/unless}}
                   {{#if this.isPaid}}
                     <button class="btn icon-btn--confirm" disabled aria-label="Pago" title="Pago">Pago</button>
                   {{else}}
@@ -90,9 +94,11 @@
                       <button type="submit" class="btn icon-btn--confirm" aria-label="Confirmar" title="Confirmar">Confirmar</button>
                     </form>
                   {{/if}}
+                  {{#unless (eq ../admin.role 'ADMIN2')}}
                   <form method="POST" action="/admin/inscricoes/{{this.id}}/cancelar" style="display:inline;" data-confirm="Cancelar e remover esta inscrição?">
                     <button type="submit" class="btn icon-btn--cancel" aria-label="Cancelar" title="Cancelar">Cancelar</button>
                   </form>
+                  {{/unless}}
                 </div>
               </td>
             </tr>
@@ -104,6 +110,7 @@
     </table>
   </div>
 
+  {{#unless (eq admin.role 'ADMIN2')}}
   <div class="admin-card" style="width:98%; margin:20px auto;">
     <div class="admin-card__title">
       <span class="admin-card__icon" aria-hidden="true">
@@ -133,4 +140,5 @@
       <strong>Exemplo:</strong> Se a sequência pulou de <strong>119</strong> para <strong>121</strong> (faltando o 120), informe <strong>119</strong> no campo acima. O sistema irá transformar a placa 121 em 120, a 122 em 121, e assim por diante.
     </div>
   </div>
+  {{/unless}}
 </section>
